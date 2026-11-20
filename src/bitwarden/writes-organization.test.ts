@@ -47,6 +47,34 @@ describe('createItem in a collection', () => {
     const post = fake.requests.find((request) => request.path === '/object/item');
     expect(post?.body).toMatchObject({ organizationId: null, collectionIds: null });
   });
+
+  it('writes the hidden value in the create itself and retains its receipt before a separate read', async () => {
+    const fake = new FakeBwServe();
+    const { client } = clientFor(fake);
+    const hidden = { name: 'Synthetic field', value: 'synthetic hidden content' };
+    const created = unwrapOk(
+      await client.createItem(
+        {
+          type: 'secureNote',
+          name: 'Shared hidden value',
+          collection: SHARED,
+          customFields: [hidden],
+        },
+        { receiptOnly: true },
+      ),
+    );
+    expect(created.id).toBeTruthy();
+    expect(created.customFields).toStrictEqual([
+      { name: hidden.name, kind: 'hidden', value: null },
+    ]);
+    expect(fake.requests.map(({ method, path }) => [method, path])).toStrictEqual([
+      ['POST', '/object/item'],
+    ]);
+    expect(fake.requests[0]?.body).toMatchObject({ fields: [{ ...hidden, type: 1 }] });
+    expect(
+      unwrapOk(await client.getSecret(created.id, { kind: 'customField', name: hidden.name })),
+    ).toStrictEqual({ kind: 'text', value: hidden.value });
+  });
 });
 
 describe('moveItem', () => {

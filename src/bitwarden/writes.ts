@@ -15,6 +15,7 @@ import { itemSchema, type RawItem } from './types.ts';
 import type { BwServeApi } from './api.ts';
 import type {
   Collection,
+  CreateItemOptions,
   Folder,
   ItemPatch,
   ItemSummary,
@@ -81,6 +82,7 @@ async function summariseWhenVisible(
 export async function createItem(
   context: WriteContext,
   item: NewItem,
+  options?: CreateItemOptions,
 ): Promise<Result<ItemSummary, VaultError>> {
   const created = await context.api.call({
     method: 'POST',
@@ -89,7 +91,12 @@ export async function createItem(
     schema: itemSchema,
     rejectedCode: 'invalid_item',
   });
-  return created.ok ? summariseWhenVisible(context, created.value) : created;
+  if (!created.ok) {
+    return created;
+  }
+  return options?.receiptOnly === true
+    ? ok(summariseItem(created.value))
+    : summariseWhenVisible(context, created.value);
 }
 
 export async function updateItem(

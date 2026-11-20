@@ -33,6 +33,11 @@ const NEVER_ANSWERS: LocalHttp = async (request) =>
   });
 
 describe('createWhoIs', () => {
+  it('RELAY-18 preserves the stable node identity for separately granted mint writes', async () => {
+    const http = answering(200, node({ StableID: 'nTestStable', Tags: ['tag:sandbox'] }));
+    const peer = await createWhoIs(http)('100.64.0.20');
+    expect(peer?.stableId).toBe('nTestStable');
+  });
   it('RELAY-3 asks the LocalAPI about the address with its required Host', async () => {
     const http = answering(200, node({ Tags: ['tag:Sandbox', 'tag:ci'], AllowedIPs: OWN, ID: 7 }));
     const peer = await createWhoIs(http)('100.64.0.20');

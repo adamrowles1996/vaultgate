@@ -34,6 +34,16 @@ import {
   type StoredItem,
 } from './vault-fixture.ts';
 
+function newItemSecrets(item: NewItem): ItemSecrets {
+  return {
+    ...(item.login?.password !== undefined && { password: item.login.password }),
+    ...(item.notes !== undefined && { notes: item.notes }),
+    ...(item.customFields !== undefined && {
+      hiddenFields: Object.fromEntries(item.customFields.map(({ name, value }) => [name, value])),
+    }),
+  };
+}
+
 /**
  * The fake behind every tool test (ARCH-6, VAULT-11): a mutable copy of the
  * fixture vault with deterministic ids, clock and generated secrets.
@@ -149,10 +159,7 @@ export class InMemoryVaultClient implements VaultClient {
     }
     this.#sequence += 1;
     const id = `item-new-${this.#sequence}`;
-    const secrets: ItemSecrets = {
-      ...(item.login?.password !== undefined && { password: item.login.password }),
-      ...(item.notes !== undefined && { notes: item.notes }),
-    };
+    const secrets = newItemSecrets(item);
     const summary: ItemSummary = {
       id,
       name: item.name,
@@ -165,7 +172,11 @@ export class InMemoryVaultClient implements VaultClient {
       deletedDate: null,
       login: newLogin(item, secrets),
       hasNotes: item.notes !== undefined,
-      customFields: [],
+      customFields: (item.customFields ?? []).map(({ name }) => ({
+        name,
+        kind: 'hidden',
+        value: null,
+      })),
     };
     this.#items.set(id, { summary, secrets });
     return this.#respond(summary);

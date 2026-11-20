@@ -115,7 +115,11 @@ async function exchange(
     transport({ ...toPinned(outgoing, plan.address, context.signal), ...trust });
   let request = plan.first;
   let response = await send(request);
-  for (let hops = 0; hops < MAX_HOPS && context.policy.follow_redirects; hops += 1) {
+  for (
+    let hops = 0;
+    hops < MAX_HOPS && context.sensitive !== true && context.policy.follow_redirects;
+    hops += 1
+  ) {
     const hop = nextHop(response, request, context.destination.base_url, plan.injection);
     if (hop === undefined) {
       break;
@@ -213,7 +217,7 @@ export function createRun(transport: PinnedFetch, version: string, tokens: Token
     const plan: Attempt = { transport, version, tokens, address: endpoint.address };
     try {
       const first = await attempt(plan, context, operation, false);
-      if (!first.ok || !isStaleToken(context, first.value)) {
+      if (!first.ok || context.sensitive === true || !isStaleToken(context, first.value)) {
         return first.ok ? await readResponse(context, first.value) : first;
       }
       await first.value.body?.cancel();

@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Optional single-use mint templates on the private credential relay: generate
+  new secrets server-side or import encrypted in-process values, create approved
+  organisation vault items and Windmill secret variables, and return only
+  journal states and keyed read-back fingerprints. Stable-node grants, bounded
+  inputs and durable checkpoints protect partial writes. Azure
+  settings and tenant-token hashing remain unavailable pending safe owning
+  adapters. See the [mint operator guide](docs/guides/secret-mint.md).
+
+### Security
+
+- Internal secret-bearing action calls redact arguments, output and errors
+  before audit storage or logging, and disable redirects and automatic retries.
+
 ## [0.1.0-rc.36] - 2026-11-20
 
 ### Added

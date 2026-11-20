@@ -15,6 +15,7 @@ import type { IssueMcpToken } from './mcp-token.ts';
 import type { AuditSink } from '../audit/event.ts';
 import type { RelayConfig, RelayListen } from '../config/relay.ts';
 import type { Logger } from '../logger.ts';
+import type { MintEngine } from '../mint/types.ts';
 import type { VaultClient } from '../vault/client.ts';
 import type { Context } from 'hono';
 
@@ -22,6 +23,7 @@ export type { RelayApp } from './app.ts';
 export type { IssueMcpToken } from './mcp-token.ts';
 
 export interface RelayOptions {
+  readonly mint?: MintEngine | undefined;
   readonly config: RelayConfig;
   readonly listen: RelayListen;
   readonly vault: VaultClient;
@@ -57,5 +59,6 @@ export function createRelay(options: RelayOptions): RelayApp {
     now: options.now,
     peerAddress: options.peerAddress,
     issueMcpToken: options.issueMcpToken,
+    mint: options.mint,
   });
 }

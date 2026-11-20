@@ -124,9 +124,20 @@ export interface NewItem {
   readonly favorite?: boolean;
   readonly login?: NewLoginFields;
   /**
+  Initial hidden fields written in the same create as the item.
+  */
+  readonly customFields?: readonly CustomFieldPatch[];
+  /**
   MCP-19: create the item in this organisation collection instead of the account's own vault.
   */
   readonly collection?: Collection;
+}
+
+export interface CreateItemOptions {
+  /**
+  Return the create receipt immediately so the caller can record its ID before verification.
+  */
+  readonly receiptOnly?: true;
 }
 
 /**
@@ -200,7 +211,7 @@ export interface VaultClient {
   listCollections(): VaultResult<readonly Collection[]>;
   generatePassword(options: PasswordOptions): VaultResult<string>;
   generatePassphrase(options: PassphraseOptions): VaultResult<string>;
-  createItem(item: NewItem): VaultResult<ItemSummary>;
+  createItem(item: NewItem, options?: CreateItemOptions): VaultResult<ItemSummary>;
   updateItem(id: string, patch: ItemPatch): VaultResult<ItemSummary>;
   trashItem(id: string): VaultResult<void>;
   /**

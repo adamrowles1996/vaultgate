@@ -16,6 +16,7 @@ import type { AuditEvent, AuditSink } from '../audit/event.ts';
 import type { IssueMcpToken } from '../relay/mcp-token.ts';
 import type { TailnetPeer, WhoIs } from '../relay/whois.ts';
 import type { ItemSummary } from '../vault/client.ts';
+import type { MintEngine } from '../mint/types.ts';
 
 export const SCOPED_COLLECTION = '5d0c7a1e-0000-4000-8000-00000000c001';
 const OTHER_COLLECTION = '5d0c7a1e-0000-4000-8000-00000000c002';
@@ -162,6 +163,7 @@ export interface RelayHarness {
 }
 
 export interface RelayHarnessOptions {
+  readonly mint?: MintEngine;
   readonly whoIs?: WhoIs;
   /**
   The operator's sync `/sync` asks for; the in-memory vault's own by default.
@@ -193,6 +195,7 @@ export function relayHarness(options: RelayHarnessOptions = {}): RelayHarness {
     logger,
     now: () => nowMs,
     issueMcpToken: options.issueMcpToken,
+    mint: options.mint,
   });
   return {
     app,

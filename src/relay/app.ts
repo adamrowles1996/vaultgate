@@ -21,13 +21,17 @@ import {
 } from './handlers.ts';
 import { SCALAR_KINDS, type ScalarKind } from './item-body.ts';
 import { handleMcpToken, type IssueMcpToken } from './mcp-token.ts';
+import { addMintRoutes } from './mint-routes.ts';
 import { failure, FORBIDDEN, type RelayReply, UNKNOWN_ROUTE } from './responses.ts';
 import { admissionProblem, type WhoIs } from './whois.ts';
 
 import type { RelayListen } from '../config/relay.ts';
 import type { Logger } from '../logger.ts';
+import type { RelayApp, RelayEnvironment } from './types.ts';
+import type { MintEngine } from '../mint/types.ts';
 
 export interface RelayAppDependencies extends HandlerDependencies {
+  readonly mint?: MintEngine | undefined;
   readonly listen: RelayListen;
   readonly tags: readonly string[];
   readonly whoIs: WhoIs;
@@ -43,11 +47,7 @@ export interface RelayAppDependencies extends HandlerDependencies {
   readonly issueMcpToken?: IssueMcpToken | undefined;
 }
 
-interface RelayEnvironment {
-  readonly Variables: { caller: Caller };
-}
-
-export type RelayApp = Hono<RelayEnvironment>;
+export type { RelayApp } from './types.ts';
 
 /**
 RELAY-9: requests per minute one node may make.
@@ -121,7 +121,11 @@ async function admit(
       retryAfterSeconds: decision.retryAfterSeconds,
     };
   }
-  return { node: peer.node, ip: address };
+  return {
+    node: peer.node,
+    ip: address,
+    ...(peer.stableId !== undefined && { stableId: peer.stableId }),
+  };
 }
 
 function isScalarKind(kind: string): kind is ScalarKind {
@@ -191,6 +195,7 @@ export function createRelayApp(dependencies: RelayAppDependencies): RelayApp {
     return send(context, await handleScalar(dependencies, context.var.caller, kind, term));
   });
   addMcpTokenRoute(app, dependencies);
+  addMintRoutes(app, dependencies.mint, dependencies.audit, dependencies.logger);
   app.notFound((context) => send(context, UNKNOWN_ROUTE));
   app.onError((error, context) => {
     dependencies.logger.error({ err: error }, 'relay request failed');

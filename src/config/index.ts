@@ -63,6 +63,7 @@ export interface Config {
   readonly bitwarden: BitwardenConfig;
   readonly actions: ActionsConfig;
   readonly relay: RelayConfig;
+  readonly mintRegistryFile?: string | undefined;
   readonly secrets: Secrets;
 }
 
@@ -135,6 +136,9 @@ function toConfig(data: ParsedEnvironment): Config {
       tailscaleSocket: data.VAULTGATE_RELAY_TAILSCALE_SOCKET,
       mcpClient: data.VAULTGATE_RELAY_MCP_CLIENT,
     },
+    ...(data.VAULTGATE_MINT_REGISTRY_FILE !== undefined && {
+      mintRegistryFile: data.VAULTGATE_MINT_REGISTRY_FILE,
+    }),
     secrets: {
       secretKey: data.VAULTGATE_SECRET_KEY,
       masterPassword: data.VAULTGATE_BW_PASSWORD,

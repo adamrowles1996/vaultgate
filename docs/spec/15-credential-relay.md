@@ -173,9 +173,50 @@ already gave.
   function the composition layer passes it (RELAY-14); it MUST NOT import `src/bitwarden/`, `src/storage/` or
   another feature, and no feature but the composition layer MAY import it.
 
-## 15.7 Non-goals
+## 15.7 One-shot mint templates
 
-- No writes, no unlock and no vault administration on the relay, ever.
+The optional mint registry extends this listener with a separately granted write
+surface. Existing relay read scope never authorises a write.
+
+- **RELAY-18** Without `VAULTGATE_MINT_REGISTRY_FILE`, mint routes MUST be absent.
+  With it, the deployment write switch MUST be enabled. Admission checks still
+  run first; a mint caller MUST have a Tailscale stable node ID and an explicit
+  grant for the exact operator template. A reusable DNS name is insufficient.
+- **RELAY-19** The registry MUST contain fixed sink coordinates and field names;
+  a request MAY contain only a template, idempotency key and generate or sealed
+  input. No caller URL, path, command or SQL is accepted. Every vault sink MUST
+  resolve to the registered collection and an allowed organisation.
+- **RELAY-20** New values MUST be generated on the server or encrypted in the
+  caller process. The sealed format is RSA-OAEP SHA-256 wrapping an AES-256-GCM
+  key, with the template, request key and key ID authenticated as associated
+  data. Plaintext MUST be bounded to 4096 bytes and the HTTP body to 8192 bytes.
+  Responses MUST contain only states, owned object IDs and keyed fingerprints.
+- **RELAY-21** Before any write, a durable journal MUST reserve both caller/key
+  and the single-use template. Every sink write MUST have a durable checkpoint
+  before execution and an independent read-back. Exact replay returns status;
+  changed input is refused. Process interruption or uncertain writes MUST NOT
+  retry or compensate automatically. The journal MUST retain owned IDs and
+  each partial result; no plaintext is retained.
+- **RELAY-22** Mint HTTP adapters MUST use the registered action client's live
+  grants and policy. Secret-bearing arguments, results and upstream errors MUST
+  never enter the action trail or logs. Such calls MUST NOT follow redirects or
+  retry automatically. Write-only templates MUST NOT grant generic plaintext
+  read-back access to caller clients.
+- **RELAY-23** Sinks MUST create new objects only. Existing credentials MUST NOT
+  be replaced, reset, revoked or rotated. Unsupported sink contracts MUST refuse
+  before writing. Azure whole-map settings writes remain unavailable until a
+  provider adapter can guarantee the new-only condition; tenant-token hashing
+  remains in its owning routine and is not arbitrary server SQL.
+
+The endpoints are `GET /mint/key`, `POST /mint`, and
+`GET /mint/status/:template/:idempotencyKey`. They return JSON without the legacy
+`bw serve` envelope, with `Cache-Control: no-store`. The operator guide defines
+the exact wire encoding and recovery procedure.
+
+## 15.8 Non-goals
+
+- No arbitrary writes, unlock or vault administration. Only 15.7 templates may
+  create new objects; existing-object changes remain excluded.
 - No authentication other than the tailnet identity: there is no relay token to leak, and no
   OAuth on this listener. `/mcp/token` (RELAY-14) hands out access tokens for the main listener;
   it is not an OAuth endpoint, and it never issues or accepts a refresh token.

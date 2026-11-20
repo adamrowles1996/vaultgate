@@ -28,6 +28,11 @@ short-lived, scoped, revocable token and nothing else.
 > relay serves `bw serve`'s read API to programs on tagged Tailscale nodes
 > ([guide](docs/guides/credential-relay.md)). `browser` is M15; see [`docs/PLAN.md`](docs/PLAN.md).
 
+The private relay can also create new objects through operator-registered,
+single-use [mint templates](docs/guides/secret-mint.md). Generated values and
+encrypted in-process imports return only checkpoint states and fingerprints.
+The extension is off by default; existing credentials cannot be replaced.
+
 ## Why
 
 **A credential an agent can read ends up in the transcript.** Once an agent reveals a password

@@ -27,6 +27,10 @@ export interface Invocation {
   */
   readonly arguments: Readonly<Record<string, unknown>>;
   /**
+  Internal calls only. The MCP surface never sets this flag.
+  */
+  readonly sensitive?: true;
+  /**
   ACT-110: every name a `repo` argument gave, in order; `target` is the first of them.
   */
   readonly targets?: readonly string[];

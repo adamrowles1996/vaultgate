@@ -26,6 +26,7 @@ export interface Caller {
   The node's MagicDNS name (RELAY-3).
   */
   readonly node: string;
+  readonly stableId?: string | undefined;
   readonly ip: string;
 }
 

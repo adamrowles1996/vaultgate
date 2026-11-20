@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { fail } from '../result.ts';
 import { all } from '../storage/query.ts';
 import {
   caller,
@@ -11,6 +12,10 @@ import {
   resultOf,
   storedCalls,
 } from '../test-support/actions-fixtures.ts';
+import { createEchoConnector } from '../test-support/fake-connector.ts';
+import { httpConnectorOver, redirectResponse, scripted } from '../test-support/http-connector.ts';
+
+import { ActionError } from './errors.ts';
 
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -102,5 +107,66 @@ describe('what a call leaves behind', () => {
       { outcome: 'denied:policy_denied', operation: undefined, classification: 'POST' },
       { outcome: 'denied:policy_denied', operation: undefined, classification: 'GET' },
     ]);
+  });
+});
+
+describe('internal sensitive HTTP calls', () => {
+  const canary = 'synthetic-sensitive-request-canary';
+  const invocation = {
+    ...httpInvocation({ method: 'POST', path: '/v1/me', body: canary }),
+    sensitive: true as const,
+  };
+
+  it('redacts the body even on a denial before credential resolution', async () => {
+    const harness = createActionsHarness();
+    await createHttpTarget(harness, {
+      policy: { allowed_methods: ['GET'], allowed_paths: ['/v1/**'] },
+    });
+    const error = errorOf(await harness.engine.call(caller(), invocation));
+    expect(error.code).toBe('policy_denied');
+    expect(error.detail).toBeUndefined();
+    expect(harness.connector.contexts).toHaveLength(0);
+    expect(storeText(harness.database)).not.toContain(canary);
+    expect(storedCalls(harness.database)).toMatchObject([{ arguments: '{"redacted":true}' }]);
+  });
+
+  it('retains an upstream response in process while omitting it and its request from the trail', async () => {
+    const harness = createActionsHarness();
+    await createHttpTarget(harness, { policy: { allowed_methods: ['POST'] } });
+    const outcome = await harness.engine.call(caller(), invocation);
+    expect(resultOf(outcome)['body']).toContain(canary);
+    expect(storeText(harness.database)).not.toContain(canary);
+    expect(JSON.stringify(harness.logged())).not.toContain(canary);
+  });
+
+  it('drops arbitrary upstream error details and direct connector logging', async () => {
+    const harness = createActionsHarness({
+      connector: {
+        ...createEchoConnector(),
+        run(context, operation) {
+          context.logger.warn({ body: operation.body }, 'synthetic connector log');
+          return Promise.resolve(
+            fail(new ActionError('upstream_error', { message: operation.body ?? '' })),
+          );
+        },
+      },
+    });
+    await createHttpTarget(harness, { policy: { allowed_methods: ['POST'] } });
+    const error = errorOf(await harness.engine.call(caller(), invocation));
+    expect(error.code).toBe('upstream_error');
+    expect(error.detail).toBeUndefined();
+    expect(JSON.stringify(harness.logged())).not.toContain(canary);
+    expect(storeText(harness.database)).not.toContain(canary);
+  });
+
+  it('does not follow a redirect even when the HTTP target would allow it', async () => {
+    const fake = scripted([redirectResponse(307, '/v1/other')]);
+    const harness = createActionsHarness({ runtime: httpConnectorOver(fake) });
+    await createHttpTarget(harness, {
+      policy: { allowed_methods: ['POST'], follow_redirects: true },
+    });
+    const outcome = await harness.engine.call(caller(), invocation);
+    expect(resultOf(outcome)['status']).toBe(307);
+    expect(fake.requests).toHaveLength(1);
   });
 });

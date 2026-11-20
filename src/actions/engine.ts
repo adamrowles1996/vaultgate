@@ -65,17 +65,19 @@ async function execute(
   }
   const reservation = reserveCall(context, known);
   const support = createRunSupport(context, resolved.target.row, credential.value);
+  const sensitive = facts.invocation.sensitive;
   const output = await runConnector(context, {
     resolved,
     credential: credential.value,
     pinned: pinned.value,
     support,
     callerTag: facts.caller.tag,
+    ...(sensitive === true && { sensitive }),
   });
   if (!output.ok) {
     const error = new ActionError(
       output.error.code,
-      credential.value.scrub.deep(output.error.detail),
+      sensitive === true ? undefined : credential.value.scrub.deep(output.error.detail),
     );
     reservation.complete(`error:${error.code}`, { bytes: 0, truncated: false });
     return { kind: 'error', error };
