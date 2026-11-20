@@ -272,6 +272,7 @@ describe('registered mint runtime', () => {
       .fn<ActionsEngine['call']>()
       .mockResolvedValueOnce(response(200, 'CE v1.855.1'))
       .mockResolvedValueOnce(response(200, 'false'))
+      .mockResolvedValueOnce(response(200, 'false'))
       .mockResolvedValueOnce(response(200, Buffer.alloc(32, 7).toString('base64')))
       .mockImplementationOnce((caller, invocation) => {
         expect(caller.clientId).toBe(MINT_CLIENT);
@@ -287,7 +288,7 @@ describe('registered mint runtime', () => {
       status: 200,
       body: { state: 'complete', sinks: [{ id: vaultSink.id }, { id: windmillSink.id }] },
     });
-    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledTimes(6);
     expect(JSON.stringify(reply)).not.toContain(created);
     const saved = createMintJournal(test.options.database).get(CALLER, REQUEST_ID);
     expect(saved?.destinations[1]).toMatchObject({

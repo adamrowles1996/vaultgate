@@ -13,10 +13,12 @@ const sink: WindmillMintSink = {
   path: 'f/fixtures/minted',
 };
 const prefix = '/w/workspace/variables';
+const resourcePath = `/w/${sink.workspace}/resources/exists/${sink.path}`;
 const value = 'synthetic value\nβ';
 const ciphertext = Buffer.alloc(32, 7).toString('base64');
 const variablesCreatePath = `${prefix}/create?already_encrypted=true`;
 const version = 'CE v1.855.1';
+const absent = { status: 200, body: 'false', headers: {} };
 
 function reviewedTransport(reportedVersion = version) {
   return vi
@@ -24,12 +26,17 @@ function reviewedTransport(reportedVersion = version) {
     .mockResolvedValueOnce({ status: 200, body: reportedVersion, headers: {} });
 }
 
+function vacantTransport(reportedVersion = version) {
+  return reviewedTransport(reportedVersion)
+    .mockResolvedValueOnce(absent)
+    .mockResolvedValueOnce(absent);
+}
+
 describe('Windmill mint sink', () => {
   it.each([version, 'EE v1.855.1'])(
     'RELAY-22 uses exact registered paths with %s',
     async (reportedVersion) => {
-      const http = reviewedTransport(reportedVersion)
-        .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+      const http = vacantTransport(reportedVersion)
         .mockResolvedValueOnce({ status: 200, body: ciphertext, headers: {} })
         .mockResolvedValueOnce({ status: 201, body: 'variable created', headers: {} })
         .mockResolvedValueOnce({ status: 200, body: JSON.stringify(value), headers: {} });
@@ -42,6 +49,7 @@ describe('Windmill mint sink', () => {
       expect(http.mock.calls).toStrictEqual([
         [sink.target, { method: 'GET', path: '/version' }],
         [sink.target, { method: 'GET', path: `${prefix}/exists/${sink.path}` }],
+        [sink.target, { method: 'GET', path: resourcePath }],
         [
           sink.target,
           {
@@ -75,6 +83,25 @@ describe('Windmill mint sink', () => {
     const adapter = createWindmillMintAdapter(http);
     expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({ state: 'refused' });
     expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [200, 'true'],
+    [200, '"false"'],
+    [200, '!'],
+    [403, 'false'],
+    [404, 'false'],
+  ])('refuses before any POST when resource absence is unconfirmed', async (status, body) => {
+    const http = reviewedTransport()
+      .mockResolvedValueOnce(absent)
+      .mockResolvedValueOnce({ status, body, headers: {} });
+    const adapter = createWindmillMintAdapter(http);
+    expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({ state: 'refused' });
+    expect(http.mock.calls).toStrictEqual([
+      [sink.target, { method: 'GET', path: '/version' }],
+      [sink.target, { method: 'GET', path: `${prefix}/exists/${sink.path}` }],
+      [sink.target, { method: 'GET', path: resourcePath }],
+    ]);
   });
 
   it.each([
@@ -115,41 +142,35 @@ describe('Windmill mint sink', () => {
   ])(
     'refuses before create when encrypt fails or returns something other than ciphertext',
     async ({ status, body, secret = value }) => {
-      const http = reviewedTransport()
-        .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
-        .mockResolvedValueOnce({ status, body, headers: {} });
+      const http = vacantTransport().mockResolvedValueOnce({ status, body, headers: {} });
       const adapter = createWindmillMintAdapter(http);
       expect(await adapter.create(sink, Buffer.from(secret))).toStrictEqual({ state: 'refused' });
-      expect(http).toHaveBeenCalledTimes(3);
+      expect(http).toHaveBeenCalledTimes(4);
     },
   );
 
   it('refuses a thrown encryption error without a create attempt', async () => {
-    const http = reviewedTransport()
-      .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
-      .mockRejectedValueOnce(new Error(value));
+    const http = vacantTransport().mockRejectedValueOnce(new Error(value));
     const adapter = createWindmillMintAdapter(http);
     expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({ state: 'refused' });
-    expect(http).toHaveBeenCalledTimes(3);
+    expect(http).toHaveBeenCalledTimes(4);
   });
 
   it('reports an ambiguous POST without copying its response or retrying', async () => {
-    const http = reviewedTransport()
-      .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+    const http = vacantTransport()
       .mockResolvedValueOnce({ status: 200, body: ciphertext, headers: {} })
       .mockResolvedValueOnce({ status: 500, body: value, headers: {} });
     const adapter = createWindmillMintAdapter(http);
     await expect(adapter.create(sink, Buffer.from(value))).rejects.toThrow(
       'Mint Windmill write uncertain.',
     );
-    expect(http).toHaveBeenCalledTimes(4);
+    expect(http).toHaveBeenCalledTimes(5);
   });
 
   it('leaves the external backend intact when another writer inserts before create', async () => {
     const simulatedBackend = new Map([[sink.path, 'pre-existing external value']]);
     const initial = new Map(simulatedBackend);
-    const http = reviewedTransport()
-      .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+    const http = vacantTransport()
       .mockResolvedValueOnce({ status: 200, body: ciphertext, headers: {} })
       .mockImplementationOnce((_target, operation) => {
         if (operation.path !== variablesCreatePath) simulatedBackend.set(sink.path, value);

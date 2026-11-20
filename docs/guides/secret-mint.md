@@ -66,6 +66,8 @@ read-back requires database-backed storage. A missing client, connector or live
 write grant is a startup error. The exact reviewed
 [provider source](https://github.com/windmill-labs/windmill/blob/v1.855.1/backend/windmill-store/src/variables.rs#L643-L755)
 defines that contract; a provider upgrade requires another compatibility review.
+The fixed resource-existence path is also checked before creation; a resource
+already using the variable path makes the operation refuse without writing.
 
 Templates are single-use across all callers and request keys. To perform another
 operation, an operator registers a new exact template and new destination. Do
@@ -127,6 +129,17 @@ The operator examines only the objects this operation created, verifies their
 ownership and completes the owning disposal procedure. Vault trash is a soft
 delete; verified permanent purge is a separate operation. Uncertain objects are
 never claimed disposed merely because no ID was returned.
+
+For a disposable Windmill canary, reserve a random, exclusive test path. Check
+both variable and resource absence before creation. Immediately before teardown,
+recheck resource absence and the pinned runtime version. The reviewed CE build
+uses database-native secret storage. EE teardown additionally needs positive,
+secret-free evidence that its backend is database-native; never fetch the raw
+global backend settings into a tool response. Stop if either proof is missing.
+Windmill's delete endpoint also deletes same-path resources and drafts, and can
+invoke an external backend's delete operation. Delete only the recorded owned
+test variable once these guards pass, then verify variable and resource absence.
+Windmill's metadata trash is distinct from verified permanent vault disposal.
 
 Include this journal and its WAL in consistent backups. Disabling mint routes
 or rolling back server binaries never permits restoring an older journal once

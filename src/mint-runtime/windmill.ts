@@ -74,6 +74,12 @@ export function createWindmillMintAdapter(http: MintHttp): {
       const base = variables(sink);
       const exists = await read(http, sink.target, `${base}/exists/${sink.path}`);
       if (exists !== false) return { state: 'refused' };
+      const resourceExists = await read(
+        http,
+        sink.target,
+        `/w/${sink.workspace}/resources/exists/${sink.path}`,
+      );
+      if (resourceExists !== false) return { state: 'refused' };
       const ciphertext = await encrypt(http, sink, secret);
       if (ciphertext === undefined) return { state: 'refused' };
       try {
