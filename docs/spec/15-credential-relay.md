@@ -171,7 +171,8 @@ already gave.
   every secret read through `getSecret`, ask for a sync only through the function the
   composition layer passes it (RELAY-13), and issue an `/mcp` access token only through the
   function the composition layer passes it (RELAY-14); it MUST NOT import `src/bitwarden/`, `src/storage/` or
-  another feature, and no feature but the composition layer MAY import it.
+  another feature implementation. Its optional mint writer is injected through
+  the typed mint interface; no feature but the composition layer MAY import the relay.
 
 ## 15.7 One-shot mint templates
 

@@ -28,41 +28,61 @@ const hiddenField = z.strictObject({
 });
 const vaultField = z.union([z.enum(['password', 'notes']), hiddenField]);
 
-const sinkSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    id: templateIdSchema,
-    kind: z.literal('vault'),
-    organizationId: z.uuid(),
-    collectionId: z.uuid(),
-    name: z
-      .string()
-      .min(1)
-      .max(128)
-      .regex(/^\P{Cc}+$/u),
-    field: vaultField,
-  }),
-  z.strictObject({
-    id: templateIdSchema,
-    kind: z.literal('windmill'),
-    target: targetName,
-    workspace: z
-      .string()
-      .min(1)
-      .max(64)
-      .regex(/^[\w-]+$/),
-    path: windmillPath,
-  }),
-  z.strictObject({
-    id: templateIdSchema,
-    kind: z.literal('azure'),
-    target: targetName,
-    resourcePath: azureResource,
-    setting: z
-      .string()
-      .min(1)
-      .max(128)
-      .regex(/^[\w.]+$/),
-  }),
+const vaultSinkSchema = z.strictObject({
+  id: templateIdSchema,
+  kind: z.literal('vault'),
+  organizationId: z.uuid(),
+  collectionId: z.uuid(),
+  name: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^\P{Cc}+$/u),
+  field: vaultField,
+});
+const windmillSinkSchema = z.strictObject({
+  id: templateIdSchema,
+  kind: z.literal('windmill'),
+  target: targetName,
+  workspace: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[\w-]+$/),
+  path: windmillPath,
+});
+const azureSinkSchema = z.strictObject({
+  id: templateIdSchema,
+  kind: z.literal('azure'),
+  target: targetName,
+  resourcePath: azureResource,
+  setting: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[\w.]+$/),
+});
+
+const configuredSinkSchema = z.discriminatedUnion('kind', [
+  vaultSinkSchema,
+  windmillSinkSchema,
+  azureSinkSchema,
+]);
+
+const targetPinSchema = z.strictObject({
+  id: z.string().regex(/^[\w.-]{1,128}$/),
+  revision: z.number().int().positive(),
+  baseUrl: z
+    .string()
+    .max(2048)
+    .regex(/^https:\/\/[^\\/@?#\s]+(?:\/[^\\?#\s]*)?$/i)
+    .refine((value) => URL.canParse(value), 'Invalid HTTPS target URL'),
+});
+
+export const mintSinkSchema = z.discriminatedUnion('kind', [
+  vaultSinkSchema,
+  windmillSinkSchema.extend({ targetPin: targetPinSchema.optional() }),
+  azureSinkSchema,
 ]);
 
 const mintTemplateSchema = z.strictObject({
@@ -77,7 +97,7 @@ const mintTemplateSchema = z.strictObject({
     )
     .min(1)
     .max(32),
-  sinks: z.array(sinkSchema).min(1).max(8),
+  sinks: z.array(configuredSinkSchema).min(1).max(8),
 });
 
 function coordinates(sink: MintSink): string {

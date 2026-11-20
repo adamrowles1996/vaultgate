@@ -16,6 +16,8 @@ import type { PolicyDecision } from './policy.ts';
 import type { TargetsRepo } from './targets-repo.ts';
 import type { ActionsConfig } from '../config/actions.ts';
 
+export type TargetPin = Pick<TargetRow, 'id' | 'revision'>;
+
 export interface Invocation {
   readonly tool: string;
   /**
@@ -30,6 +32,10 @@ export interface Invocation {
   Internal calls only. The MCP surface never sets this flag.
   */
   readonly sensitive?: true;
+  /**
+  Internal mint calls carry the target identity and revision captured at startup.
+  */
+  readonly targetPin?: TargetPin;
   /**
   ACT-110: every name a `repo` argument gave, in order; `target` is the first of them.
   */
@@ -122,6 +128,10 @@ function resolveGranted(
   if (!row.enabled) {
     return refused(new ActionError('target_disabled'));
   }
+  const pin = invocation.targetPin;
+  if (pin !== undefined && (pin.id !== row.id || pin.revision !== row.revision)) {
+    return refused(new ActionError('policy_denied', { reason: 'target_pin' }));
+  }
   const target = validateTarget(row);
   return target.state === 'invalid'
     ? refused(new ActionError('target_invalid'))
@@ -145,7 +155,7 @@ export function resolveCall(
     : refused(new ActionError('not_granted'));
   if (
     attempt.call.ok &&
-    attempt.call.value.decision.operation !== 'read' &&
+    (invocation.targetPin !== undefined || attempt.call.value.decision.operation !== 'read') &&
     dependencies.targets.isReadOnly(row.id, caller.clientId)
   ) {
     return {

@@ -1,14 +1,63 @@
 import type { MintHttp } from './http.ts';
 import type { CreateOutcome, WindmillMintSink } from '../mint/types.ts';
 
+const CIPHER_BLOCK_BYTES = 16;
+const REVIEWED_VERSIONS = new Set(['CE v1.855.1', 'EE v1.855.1']);
+
 function variables(sink: WindmillMintSink): string {
   return `/w/${sink.workspace}/variables`;
 }
 
-async function read(http: MintHttp, target: string, path: string): Promise<unknown> {
+async function get(http: MintHttp, target: string, path: string): Promise<string | undefined> {
   try {
     const reply = await http(target, { method: 'GET', path });
-    return reply.status === 200 ? (JSON.parse(reply.body) as unknown) : undefined;
+    return reply.status === 200 ? reply.body : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function read(http: MintHttp, target: string, path: string): Promise<unknown> {
+  const body = await get(http, target, path);
+  if (body === undefined) return undefined;
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function isCiphertext(body: string, value: string, secret: Buffer): boolean {
+  if (body === value) return false;
+  const bytes = Buffer.from(body, 'base64');
+  try {
+    return (
+      bytes.length > 0 &&
+      bytes.length % CIPHER_BLOCK_BYTES === 0 &&
+      bytes.toString('base64') === body &&
+      !bytes.equals(secret)
+    );
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+async function encrypt(
+  http: MintHttp,
+  sink: WindmillMintSink,
+  secret: Buffer,
+): Promise<string | undefined> {
+  const value = secret.toString('utf8');
+  try {
+    const response = await http(sink.target, {
+      method: 'POST',
+      path: `${variables(sink)}/encrypt`,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(value),
+    });
+    return response.status === 200 && isCiphertext(response.body, value, secret)
+      ? response.body
+      : undefined;
   } catch {
     return undefined;
   }
@@ -20,18 +69,19 @@ export function createWindmillMintAdapter(http: MintHttp): {
 } {
   return {
     async create(sink, secret) {
-      const value = secret.toString('utf8');
-      // Windmill interprets these prefixes as references or encrypted drafts.
-      if (value.startsWith('$external:') || value.startsWith('$encrypted:'))
-        return { state: 'refused' };
+      const version = await get(http, sink.target, '/version');
+      if (version === undefined || !REVIEWED_VERSIONS.has(version)) return { state: 'refused' };
       const base = variables(sink);
       const exists = await read(http, sink.target, `${base}/exists/${sink.path}`);
       if (exists !== false) return { state: 'refused' };
+      const ciphertext = await encrypt(http, sink, secret);
+      if (ciphertext === undefined) return { state: 'refused' };
       try {
+        // Windmill inserts this ciphertext directly, skipping the external backend write.
         const written = await http(sink.target, {
           method: 'POST',
-          path: `${base}/create`,
-          body: { path: sink.path, value, is_secret: true, description: '' },
+          path: `${base}/create?already_encrypted=true`,
+          body: { path: sink.path, value: ciphertext, is_secret: true, description: '' },
         });
         if (written.status === 201) return { state: 'created', objectId: sink.path };
       } catch {

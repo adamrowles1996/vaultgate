@@ -112,6 +112,9 @@ describe('RELAY-21 mint execution', () => {
       ],
     });
     const record = journal.get(NODE, REQUEST.idempotencyKey)!;
+    expect(record.destinations).toStrictEqual(SINKS);
+    expect(record.destinations).not.toBe(SINKS);
+    expect(result.body).not.toHaveProperty('destinations');
     const fingerprint = record.status.sinks[0]!.fingerprint;
     expect(fingerprint).toMatch(/^[\da-f]{64}$/);
     expect(record.status.sinks.map((sink) => sink.fingerprint)).toStrictEqual([

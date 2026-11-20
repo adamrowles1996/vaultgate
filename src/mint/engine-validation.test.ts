@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMintEngine } from './engine.ts';
 import { MAX_SECRET_BYTES, mintAssociatedData } from './protocol.ts';
 import { createEnvelopeKey } from './seal.ts';
-import { mintRegistrySchema } from './templates.ts';
+import { mintRegistrySchema, mintSinkSchema } from './templates.ts';
 
 import type { MintPublicKey, SealedRequest } from './protocol.ts';
 import type { MintAdapter, MintJournal, MintRecord, MintSink, MintTemplate } from './types.ts';
@@ -164,6 +164,26 @@ describe('RELAY-19 RELAY-20 mint authorization and validation', () => {
         { ...TEMPLATE, sinks: [{ ...SINKS[2], resourcePath: 'https://fixture.invalid/' }] },
       ]).success,
     ).toBe(false);
+  });
+
+  it('accepts a target pin only in a private snapshot and rejects embedded credentials', () => {
+    const targetPin = { id: 'id-1', revision: 2, baseUrl: 'https://windmill.fixture.invalid/api' };
+    const pinned = { ...SINKS[1], targetPin };
+    expect(mintRegistrySchema.safeParse([{ ...TEMPLATE, sinks: [pinned] }]).success).toBe(false);
+    expect(mintSinkSchema.safeParse(pinned).success).toBe(true);
+    const invalidPins = [
+      { ...targetPin, id: 'not an id' },
+      { ...targetPin, revision: 0 },
+      { ...targetPin, revision: 1.5 },
+      { ...targetPin, baseUrl: 'http://windmill.fixture.invalid/api' },
+      { ...targetPin, baseUrl: 'https://user@windmill.fixture.invalid/api' },
+      { ...targetPin, baseUrl: 'https://windmill.fixture.invalid/api?query=1' },
+      { ...targetPin, baseUrl: 'https://[invalid]/api' },
+      { ...targetPin, password: 'synthetic-extra-field' },
+    ];
+    expect(
+      invalidPins.every((pin) => !mintSinkSchema.safeParse({ ...pinned, targetPin: pin }).success),
+    ).toBe(true);
   });
 
   it('authenticates the complete envelope and binds it to the node, request and template', async () => {

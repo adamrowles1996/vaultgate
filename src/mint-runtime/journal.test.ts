@@ -6,8 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createMintEngine } from '../mint/engine.ts';
-import { mintJournal } from '../storage/migrations/009-mint-journal.ts';
 
+import { openMintDatabase } from './database.ts';
 import { createMintJournal } from './journal.ts';
 
 import type { CreateOutcome, MintAdapter, MintRecord, MintTemplate } from '../mint/types.ts';
@@ -25,6 +25,7 @@ const TEMPLATE: MintTemplate = {
       target: 'windmill-fixture',
       workspace: 'fixture',
       path: 'f/fixture/new-secret',
+      targetPin: { id: 'id-1', revision: 3, baseUrl: 'https://windmill.fixture.invalid/api' },
     },
   ],
 };
@@ -35,6 +36,7 @@ function record(caller = CALLER, key = REQUEST_ID, template = TEMPLATE_ID): Mint
   return {
     caller,
     requestDigest: '6'.repeat(64),
+    destinations: TEMPLATE.sinks,
     status: {
       template,
       idempotencyKey: key,
@@ -46,7 +48,6 @@ function record(caller = CALLER, key = REQUEST_ID, template = TEMPLATE_ID): Mint
 
 function emptyJournal() {
   const database = new DatabaseSync(':memory:');
-  database.exec(mintJournal.sql);
   return {
     db: database,
     journal: createMintJournal(database),
@@ -56,7 +57,7 @@ function emptyJournal() {
   };
 }
 
-describe('durable mint journal', () => {
+describe('RELAY-21 durable mint journal', () => {
   it('claims request key and once-only template together, isolated by caller', () => {
     using test = emptyJournal();
     const { journal } = test;
@@ -76,7 +77,7 @@ describe('durable mint journal', () => {
     const initial = record();
     expect(journal.claim(initial)).toBe('claimed');
     const saved = { ...initial, status: { ...initial.status, state: 'uncertain' } } as const;
-    journal.save(saved);
+    journal.save({ ...saved, destinations: [] });
     expect(journal.get(CALLER, REQUEST_ID)).toStrictEqual(saved);
     expect(() => {
       journal.save(record(CALLER, REQUEST_ID, 'different-template'));
@@ -113,20 +114,21 @@ describe('durable mint journal', () => {
     expect(synthetic.length).toBeGreaterThan(0);
     expect(JSON.stringify(readBack)).not.toContain(synthetic.toString('utf8'));
     expect(JSON.stringify(reply)).not.toContain(synthetic.toString('utf8'));
+    expect(test.journal.get(CALLER, REQUEST_ID)?.destinations).toStrictEqual(TEMPLATE.sinks);
+    expect(reply.body).not.toHaveProperty('destinations');
+    expect(JSON.stringify(reply)).not.toContain('windmill.fixture.invalid');
     synthetic.fill(0);
   });
 
   it('opens a durable interrupted checkpoint as uncertain and never resumes its write', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'vaultgate-mint-journal-test-'));
     try {
-      const file = join(directory, 'journal.sqlite');
       {
-        using database = new DatabaseSync(file);
-        database.exec(mintJournal.sql);
+        using database = openMintDatabase({ dataDir: directory, networkFs: false });
         const journal = createMintJournal(database);
         expect(journal.claim(record())).toBe('claimed');
       }
-      using reopened = new DatabaseSync(file);
+      using reopened = openMintDatabase({ dataDir: directory, networkFs: false });
       const journal = createMintJournal(reopened);
       const adapter = {
         create: vi.fn<MintAdapter['create']>(),
@@ -151,6 +153,9 @@ describe('durable mint journal', () => {
       ).resolves.toStrictEqual({ status: 409, body: { code: 'template_in_use' } });
       expect(adapter.create).not.toHaveBeenCalled();
       expect(adapter.readBack).not.toHaveBeenCalled();
+      const retired = createMintEngine({ templates: [], writeOrganizations: [], adapter, journal });
+      expect(retired.status(CALLER, TEMPLATE_ID, REQUEST_ID).status).toBe(403);
+      expect(journal.get(CALLER, REQUEST_ID)?.destinations).toStrictEqual(TEMPLATE.sinks);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

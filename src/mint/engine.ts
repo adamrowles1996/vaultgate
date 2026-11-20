@@ -35,14 +35,16 @@ function success<T>(body: T): MintReply<T> {
 }
 
 function start(caller: string, request: MintRequest, template: MintTemplate): MintRecord {
+  const destinations = structuredClone(template.sinks);
   return {
     caller,
     requestDigest: createHash('sha256').update(JSON.stringify(request)).digest('hex'),
+    destinations,
     status: {
       template: request.template,
       idempotencyKey: request.idempotencyKey,
       state: 'running',
-      sinks: template.sinks.map(({ id, kind }) => ({ id, kind, state: 'pending' })),
+      sinks: destinations.map(({ id, kind }) => ({ id, kind, state: 'pending' })),
     },
   };
 }
@@ -112,17 +114,13 @@ class Engine implements MintEngine {
       return failure('invalid_seal');
     }
     try {
-      return await this.reserve(record, template, secret);
+      return await this.reserve(record, secret);
     } finally {
       secret.fill(0);
     }
   }
 
-  private async reserve(
-    record: MintRecord,
-    template: MintTemplate,
-    secret: Buffer,
-  ): Promise<MintReply<MintStatus>> {
+  private async reserve(record: MintRecord, secret: Buffer): Promise<MintReply<MintStatus>> {
     const claim = this.options.journal.claim(record);
     if (claim === 'template_conflict') {
       return failure('template_in_use');
@@ -133,7 +131,7 @@ class Engine implements MintEngine {
     }
     this.active.add(record.requestDigest);
     try {
-      const saved = await executeMint(this.options, record, template.sinks, secret);
+      const saved = await executeMint(this.options, record, record.destinations, secret);
       return success(saved.status);
     } finally {
       this.active.delete(record.requestDigest);

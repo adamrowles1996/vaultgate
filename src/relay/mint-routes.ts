@@ -34,7 +34,15 @@ function recordMint(
     action,
     outcome,
     ip: caller.ip,
-    details: { node: caller.node, status: reply.status },
+    details: {
+      node: caller.node,
+      status: reply.status,
+      ...(reply.status === 200 && {
+        template: reply.body.template,
+        request: reply.body.idempotencyKey,
+        state: reply.body.state,
+      }),
+    },
   });
   if (outcome === 'failure') {
     dependencies.logger.error(

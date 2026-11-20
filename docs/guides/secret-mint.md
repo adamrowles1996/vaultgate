@@ -52,9 +52,20 @@ client's live target grant. Register that target through the operator console
 and run its check before saving. Grant only the fixed variable paths needed by
 the adapters. Do not give ordinary clients generic HTTP access to these paths:
 the adapter's decrypted read-back is in-process verification, not a read tool.
-Use Windmill's built-in workspace secret storage; external secret backends are
-not part of this create-only proof. A missing client or connector is a startup
-error. The create endpoint uses an INSERT, so an existing variable is refused.
+Startup pins the target ID, revision and base URL; each request checks that pin
+and the current grant, so edits and revocation stop later calls.
+
+The supported provider contract is Windmill CE/EE v1.855.1; an unknown version
+is refused before any write. The policy must allow `GET /version`, the fixed
+existence and read-back paths, `POST /w/<workspace>/variables/encrypt` with
+`content-type: application/json`, and the create path with
+`already_encrypted=true`. The adapter encrypts in-process through that workspace
+endpoint, then inserts only the returned ciphertext. This skips external secret
+backend writes and cannot overwrite an existing variable's metadata. Complete
+read-back requires database-backed storage. A missing client, connector or live
+write grant is a startup error. The exact reviewed
+[provider source](https://github.com/windmill-labs/windmill/blob/v1.855.1/backend/windmill-store/src/variables.rs#L643-L755)
+defines that contract; a provider upgrade requires another compatibility review.
 
 Templates are single-use across all callers and request keys. To perform another
 operation, an operator registers a new exact template and new destination. Do
@@ -87,14 +98,17 @@ No trailing newline is included. The key ID also binds the admitted node.
 Independently provision and verify the public key's SPKI SHA-256 fingerprint
 before importing a captured value. The key pair is ephemeral: after restart,
 obtain its new public fingerprint through the trusted deployment channel.
+Startup emits only that public fingerprint in the service log message
+`mint envelope public key ready`, under `keyFingerprint`.
 Never trust a fingerprint supplied by the same unverified endpoint. Encryption
 and secret capture happen inside the calling helper, using a pipe; no plaintext
 tool argument, command argument, environment export or temporary file is needed.
 
 ## Journal and recovery
 
-SQLite migration 9 adds `mint_journal`. A transaction reserves caller/key and
-the globally unique template before any sink writes. Every sink has a durable
+The separate `mint-journal.sqlite` uses FULL synchronous durability and private
+file permissions; it leaves the core database schema unchanged. A transaction
+reserves caller/key and the globally unique template before any sink writes. Every sink has a durable
 pre-write checkpoint, an owned object ID when known, a state and a keyed
 read-back fingerprint. The fresh fingerprint key is never persisted, preventing
 offline guessing of imported values. Returned fingerprints compare the sinks
@@ -105,11 +119,18 @@ with the same key fail. A recovered running operation becomes uncertain. Failed
 read-back, timeout or an unconfirmed write never retries or deletes an object.
 The remaining sinks stay pending and the journal retains all known IDs. A
 failure audit event and `mint_requires_attention` log signal reconciliation.
+Startup also reports the aggregate count of unfinished or uncertain operations,
+including those whose templates have been retired. The private journal retains
+the original sink coordinates and target pins; caller receipts omit them.
 
 The operator examines only the objects this operation created, verifies their
 ownership and completes the owning disposal procedure. Vault trash is a soft
 delete; verified permanent purge is a separate operation. Uncertain objects are
 never claimed disposed merely because no ID was returned.
+
+Include this journal and its WAL in consistent backups. Disabling mint routes
+or rolling back server binaries never permits restoring an older journal once
+a mint write may have landed; retain its checkpoints and reconcile forward.
 
 ## Proof boundaries
 

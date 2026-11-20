@@ -12,11 +12,21 @@ export interface VaultMintSink extends SinkIdentity {
   readonly field: 'password' | 'notes' | { readonly hidden: string };
 }
 
+interface WindmillTargetPin {
+  readonly id: string;
+  readonly revision: number;
+  readonly baseUrl: string;
+}
+
 export interface WindmillMintSink extends SinkIdentity {
   readonly kind: 'windmill';
   readonly target: string;
   readonly workspace: string;
   readonly path: string;
+  /**
+  Server-resolved identity and recovery address, never read from the registry or returned in status.
+  */
+  readonly targetPin?: WindmillTargetPin | undefined;
 }
 
 export interface AzureMintSink extends SinkIdentity {
@@ -75,6 +85,10 @@ export interface MintRecord {
   Digest of the validated request, including ciphertext for a sealed request.
   */
   readonly requestDigest: string;
+  /**
+  Private operator recovery coordinates captured before any write, even if its template is retired.
+  */
+  readonly destinations: readonly MintSink[];
   readonly status: MintStatus;
 }
 

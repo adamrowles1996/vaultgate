@@ -14,33 +14,55 @@ const sink: WindmillMintSink = {
 };
 const prefix = '/w/workspace/variables';
 const value = 'synthetic value\nβ';
+const ciphertext = Buffer.alloc(32, 7).toString('base64');
+const variablesCreatePath = `${prefix}/create?already_encrypted=true`;
+const version = 'CE v1.855.1';
+
+function reviewedTransport(reportedVersion = version) {
+  return vi
+    .fn<MintHttp>()
+    .mockResolvedValueOnce({ status: 200, body: reportedVersion, headers: {} });
+}
 
 describe('Windmill mint sink', () => {
-  it('RELAY-22 uses exact registered paths, inserts only and reads the stored string in process', async () => {
-    const http = vi
-      .fn<MintHttp>()
-      .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
-      .mockResolvedValueOnce({ status: 201, body: 'variable created', headers: {} })
-      .mockResolvedValueOnce({ status: 200, body: JSON.stringify(value), headers: {} });
-    const adapter = createWindmillMintAdapter(http);
-    expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({
-      state: 'created',
-      objectId: sink.path,
-    });
-    expect(await adapter.readBack(sink, sink.path)).toStrictEqual(Buffer.from(value));
-    expect(http.mock.calls).toStrictEqual([
-      [sink.target, { method: 'GET', path: `${prefix}/exists/${sink.path}` }],
-      [
-        sink.target,
-        {
-          method: 'POST',
-          path: `${prefix}/create`,
-          body: { path: sink.path, value, is_secret: true, description: '' },
-        },
-      ],
-      [sink.target, { method: 'GET', path: `${prefix}/get_value/${sink.path}` }],
-    ]);
-  });
+  it.each([version, 'EE v1.855.1'])(
+    'RELAY-22 uses exact registered paths with %s',
+    async (reportedVersion) => {
+      const http = reviewedTransport(reportedVersion)
+        .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+        .mockResolvedValueOnce({ status: 200, body: ciphertext, headers: {} })
+        .mockResolvedValueOnce({ status: 201, body: 'variable created', headers: {} })
+        .mockResolvedValueOnce({ status: 200, body: JSON.stringify(value), headers: {} });
+      const adapter = createWindmillMintAdapter(http);
+      expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({
+        state: 'created',
+        objectId: sink.path,
+      });
+      expect(await adapter.readBack(sink, sink.path)).toStrictEqual(Buffer.from(value));
+      expect(http.mock.calls).toStrictEqual([
+        [sink.target, { method: 'GET', path: '/version' }],
+        [sink.target, { method: 'GET', path: `${prefix}/exists/${sink.path}` }],
+        [
+          sink.target,
+          {
+            method: 'POST',
+            path: `${prefix}/encrypt`,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(value),
+          },
+        ],
+        [
+          sink.target,
+          {
+            method: 'POST',
+            path: variablesCreatePath,
+            body: { path: sink.path, value: ciphertext, is_secret: true, description: '' },
+          },
+        ],
+        [sink.target, { method: 'GET', path: `${prefix}/get_value/${sink.path}` }],
+      ]);
+    },
+  );
 
   it.each([
     [200, 'true'],
@@ -49,34 +71,95 @@ describe('Windmill mint sink', () => {
     [404, 'false'],
     [200, '!'],
   ])('refuses to write after an inconclusive or positive existence check', async (status, body) => {
-    const http = vi.fn<MintHttp>().mockResolvedValueOnce({ status, body, headers: {} });
+    const http = reviewedTransport().mockResolvedValueOnce({ status, body, headers: {} });
+    const adapter = createWindmillMintAdapter(http);
+    expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({ state: 'refused' });
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [200, 'CE v1.855.0'],
+    [200, 'EE v1.855.2'],
+    [401, version],
+  ])(
+    'refuses to use the encryption contract on an unreviewed or unconfirmed version',
+    async (status, body) => {
+      const http = vi.fn<MintHttp>().mockResolvedValueOnce({ status, body, headers: {} });
+      const adapter = createWindmillMintAdapter(http);
+      expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({ state: 'refused' });
+      expect(http).toHaveBeenCalledExactlyOnceWith(sink.target, {
+        method: 'GET',
+        path: '/version',
+      });
+    },
+  );
+
+  it('refuses to create when the version lookup throws', async () => {
+    const http = vi.fn<MintHttp>().mockRejectedValueOnce(new Error(value));
     const adapter = createWindmillMintAdapter(http);
     expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({ state: 'refused' });
     expect(http).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['$external:path', '$encrypted:encoded'])(
-    'does not send a value with a special Windmill prefix',
-    async (reference) => {
-      const http = vi.fn<MintHttp>();
+  it.each([
+    { status: 403, body: ciphertext },
+    { status: 200, body: value },
+    { status: 200, body: '' },
+    { status: 200, body: 'YWJj' },
+    { status: 200, body: ciphertext.replaceAll('=', '') },
+    {
+      status: 200,
+      body: Buffer.from('0123456789abcdef').toString('base64'),
+      secret: '0123456789abcdef',
+    },
+  ])(
+    'refuses before create when encrypt fails or returns something other than ciphertext',
+    async ({ status, body, secret = value }) => {
+      const http = reviewedTransport()
+        .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+        .mockResolvedValueOnce({ status, body, headers: {} });
       const adapter = createWindmillMintAdapter(http);
-      expect(await adapter.create(sink, Buffer.from(reference))).toStrictEqual({
-        state: 'refused',
-      });
-      expect(http).not.toHaveBeenCalled();
+      expect(await adapter.create(sink, Buffer.from(secret))).toStrictEqual({ state: 'refused' });
+      expect(http).toHaveBeenCalledTimes(3);
     },
   );
 
-  it('reports an ambiguous POST without copying its response or retrying', async () => {
-    const http = vi
-      .fn<MintHttp>()
+  it('refuses a thrown encryption error without a create attempt', async () => {
+    const http = reviewedTransport()
       .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+      .mockRejectedValueOnce(new Error(value));
+    const adapter = createWindmillMintAdapter(http);
+    expect(await adapter.create(sink, Buffer.from(value))).toStrictEqual({ state: 'refused' });
+    expect(http).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports an ambiguous POST without copying its response or retrying', async () => {
+    const http = reviewedTransport()
+      .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+      .mockResolvedValueOnce({ status: 200, body: ciphertext, headers: {} })
       .mockResolvedValueOnce({ status: 500, body: value, headers: {} });
     const adapter = createWindmillMintAdapter(http);
     await expect(adapter.create(sink, Buffer.from(value))).rejects.toThrow(
       'Mint Windmill write uncertain.',
     );
-    expect(http).toHaveBeenCalledTimes(2);
+    expect(http).toHaveBeenCalledTimes(4);
+  });
+
+  it('leaves the external backend intact when another writer inserts before create', async () => {
+    const simulatedBackend = new Map([[sink.path, 'pre-existing external value']]);
+    const initial = new Map(simulatedBackend);
+    const http = reviewedTransport()
+      .mockResolvedValueOnce({ status: 200, body: 'false', headers: {} })
+      .mockResolvedValueOnce({ status: 200, body: ciphertext, headers: {} })
+      .mockImplementationOnce((_target, operation) => {
+        if (operation.path !== variablesCreatePath) simulatedBackend.set(sink.path, value);
+        return Promise.resolve({ status: 409, body: 'duplicate', headers: {} });
+      });
+    const adapter = createWindmillMintAdapter(http);
+    await expect(adapter.create(sink, Buffer.from(value))).rejects.toThrow(
+      'Mint Windmill write uncertain.',
+    );
+    expect(simulatedBackend).toStrictEqual(initial);
   });
 
   it('refuses another path and malformed read-back without leaking upstream text', async () => {

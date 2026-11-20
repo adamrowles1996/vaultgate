@@ -3,16 +3,25 @@ import { constants, closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { z } from 'zod';
 
 import { createMintEngine } from '../mint/engine.ts';
-import { mintRegistrySchema } from '../mint/templates.ts';
+import { mintRegistrySchema, mintSinkSchema } from '../mint/templates.ts';
 
 import { createAzureMintAdapter } from './azure.ts';
 import { createMintHttp } from './http.ts';
 import { createMintJournal } from './journal.ts';
+import { announceMint } from './observability.ts';
 import { createVaultMintAdapter } from './vault.ts';
 import { createWindmillMintAdapter } from './windmill.ts';
 
 import type { ActionsEngine } from '../actions/engine.ts';
-import type { CreateOutcome, MintAdapter, MintEngine, MintSink } from '../mint/types.ts';
+import type { AuditSink } from '../audit/event.ts';
+import type { Logger } from '../logger.ts';
+import type {
+  CreateOutcome,
+  MintAdapter,
+  MintEngine,
+  MintSink,
+  MintTemplate,
+} from '../mint/types.ts';
 import type { VaultClient } from '../vault/client.ts';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -60,27 +69,42 @@ export interface RegisteredMintOptions {
   readonly vault: VaultClient;
   readonly actions: ActionsEngine | undefined;
   readonly database: DatabaseSync;
+  readonly observability?: { readonly audit: AuditSink; readonly logger: Logger };
 }
 
 interface BoundMintAdapter {
+  readonly sink: MintSink;
   create(secret: Buffer): Promise<CreateOutcome>;
   readBack(objectId: string): Promise<Buffer>;
 }
 
-function adapterFor(options: RegisteredMintOptions, registry: MintRegistry): MintAdapter {
+function bindRegistry(
+  options: RegisteredMintOptions,
+  registry: MintRegistry,
+): {
+  readonly adapter: MintAdapter;
+  readonly templates: readonly MintTemplate[];
+} {
   const vault = createVaultMintAdapter(options.vault);
   const azure = createAzureMintAdapter();
   const { clientId } = registry;
+  const targets = registry.templates.flatMap(({ sinks }) =>
+    sinks.flatMap((sink) => (sink.kind === 'windmill' ? [sink.target] : [])),
+  );
   const http =
-    clientId !== undefined && options.actions?.connectors.includes('http') === true
-      ? createMintHttp(options.actions, clientId)
+    clientId !== undefined &&
+    targets.length > 0 &&
+    options.actions?.connectors.includes('http') === true
+      ? createMintHttp(options.actions, clientId, targets)
       : undefined;
-  const windmill = http === undefined ? undefined : createWindmillMintAdapter(http);
+  const windmill =
+    http === undefined ? undefined : { adapter: createWindmillMintAdapter(http), http };
 
   const bind = (sink: MintSink): BoundMintAdapter => {
     switch (sink.kind) {
       case 'vault': {
         return {
+          sink,
           create: (secret) => vault.create(sink, secret),
           readBack: (id) => vault.readBack(sink, id),
         };
@@ -93,22 +117,25 @@ function adapterFor(options: RegisteredMintOptions, registry: MintRegistry): Min
           throw new Error('Mint registry requires a configured Windmill client and HTTP actions.');
         }
         return {
-          create: (secret) => windmill.create(sink, secret),
-          readBack: (id) => windmill.readBack(sink, id),
+          sink: { ...sink, targetPin: windmill.http.targetPin(sink.target) },
+          create: (secret) => windmill.adapter.create(sink, secret),
+          readBack: (id) => windmill.adapter.readBack(sink, id),
         };
       }
     }
   };
   // Check every sink before enabling the relay. An unavailable later sink
   // must never leave an earlier one committed.
-  for (const template of registry.templates) {
-    for (const sink of template.sinks) {
-      bind(sink);
-    }
-  }
+  const templates = registry.templates.map((template) => ({
+    ...template,
+    sinks: template.sinks.map((sink) => mintSinkSchema.parse(bind(sink).sink)),
+  }));
   return {
-    create: (sink, secret) => bind(sink).create(secret),
-    readBack: (sink, id) => bind(sink).readBack(id),
+    templates,
+    adapter: {
+      create: (sink, secret) => bind(sink).create(secret),
+      readBack: (sink, id) => bind(sink).readBack(id),
+    },
   };
 }
 
@@ -124,10 +151,15 @@ export function createRegisteredMint(options: RegisteredMintOptions): MintEngine
   } catch {
     throw new Error('Mint registry unavailable or invalid.');
   }
-  return createMintEngine({
-    templates: registry.templates,
+  const { adapter, templates } = bindRegistry(options, registry);
+  const mint = createMintEngine({
+    templates,
     writeOrganizations: options.writeOrganizations,
-    adapter: adapterFor(options, registry),
+    adapter,
     journal: createMintJournal(options.database),
   });
+  if (options.observability !== undefined) {
+    announceMint({ ...options.observability, engine: mint, templates, database: options.database });
+  }
+  return mint;
 }

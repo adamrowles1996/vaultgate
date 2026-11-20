@@ -15,12 +15,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { ok } from '../result.ts';
-import { mintJournal } from '../storage/migrations/009-mint-journal.ts';
-import { createActionsHarness } from '../test-support/actions-fixtures.ts';
+import {
+  CLIENT_ID,
+  createActionsHarness,
+  createHttpTarget,
+} from '../test-support/actions-fixtures.ts';
 import { InMemoryVaultClient } from '../test-support/in-memory-vault-client.ts';
 
 import { createAzureMintAdapter } from './azure.ts';
 import { createRegisteredMint } from './index.ts';
+import { createMintJournal } from './journal.ts';
 
 import type { RegisteredMintOptions } from './index.ts';
 import type { ActionsEngine, CallOutcome } from '../actions/engine.ts';
@@ -39,7 +43,7 @@ const REQUEST_ID = 'unique-fixture-request-01';
 const ORG = '13ffbad0-37f5-40c3-b56f-91e609322321';
 const COLLECTION = '0038452d-e47f-49d4-b322-61ea0b194ebe';
 const ITEM_ID = 'af8077d5-938f-44f9-a9e9-2af98b2d7c94';
-const MINT_CLIENT = 'windmill-fixture-client';
+const MINT_CLIENT = CLIENT_ID;
 const vaultSink: MintSink = {
   id: 'vault-fixture',
   kind: 'vault',
@@ -75,7 +79,6 @@ function fixture() {
   const path = join(directory, 'registry.json');
   writeFileSync(path, registry(), { mode: 0o600 });
   const database = new DatabaseSync(':memory:');
-  database.exec(mintJournal.sql);
   const vault = new InMemoryVaultClient();
   const options: RegisteredMintOptions = {
     file: path,
@@ -98,13 +101,8 @@ function fixture() {
 }
 
 function actionsFixture(shouldLoadRuntime: boolean) {
-  const { engine, database } = createActionsHarness({ loadRuntime: shouldLoadRuntime });
-  return {
-    engine,
-    [Symbol.dispose](): void {
-      database.close();
-    },
-  };
+  const harness = createActionsHarness({ loadRuntime: shouldLoadRuntime });
+  return { ...harness, [Symbol.dispose]: harness.database.close.bind(harness.database) };
 }
 
 function response(status: number, body: string): CallOutcome {
@@ -234,6 +232,10 @@ describe('registered mint runtime', () => {
     using test = fixture();
     using actions = actionsFixture(true);
     const { engine } = actions;
+    const installed = await createHttpTarget(actions, {
+      name: windmillSink.target,
+      policy: { allowed_methods: ['GET', 'POST'] },
+    });
     const item: ItemSummary = {
       id: ITEM_ID,
       name: vaultSink.name,
@@ -268,11 +270,13 @@ describe('registered mint runtime', () => {
     });
     const call = vi
       .fn<ActionsEngine['call']>()
+      .mockResolvedValueOnce(response(200, 'CE v1.855.1'))
       .mockResolvedValueOnce(response(200, 'false'))
+      .mockResolvedValueOnce(response(200, Buffer.alloc(32, 7).toString('base64')))
       .mockImplementationOnce((caller, invocation) => {
         expect(caller.clientId).toBe(MINT_CLIENT);
         const sent = body.parse(invocation.arguments['body']);
-        expect(sent.value === created && created.length > 0).toBe(true);
+        expect(sent.value).toBe(Buffer.alloc(32, 7).toString('base64'));
         return Promise.resolve(response(201, ''));
       })
       .mockImplementationOnce(() => Promise.resolve(response(200, JSON.stringify(created))));
@@ -283,7 +287,12 @@ describe('registered mint runtime', () => {
       status: 200,
       body: { state: 'complete', sinks: [{ id: vaultSink.id }, { id: windmillSink.id }] },
     });
-    expect(call).toHaveBeenCalledTimes(3);
+    expect(call).toHaveBeenCalledTimes(5);
     expect(JSON.stringify(reply)).not.toContain(created);
+    const saved = createMintJournal(test.options.database).get(CALLER, REQUEST_ID);
+    expect(saved?.destinations[1]).toMatchObject({
+      targetPin: { id: installed.id, revision: installed.revision },
+    });
+    expect(JSON.stringify(reply)).not.toContain(installed.id);
   });
 });
