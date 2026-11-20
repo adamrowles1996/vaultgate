@@ -17,3 +17,19 @@ paths = ['''package-lock\.json''']
 [[allowlists]]
 description = "Generated, compressed public word list (base64 chunks look like credentials)"
 paths = ['''src/identity/common-passwords-data\.ts''']
+
+# These exact, public fixture values are request identifiers and a 16-byte
+# encryption echo test, never credentials. Other files and values stay scanned.
+[[allowlists]]
+description = "Non-secret mint route fixture request identifier"
+condition = "AND"
+paths = ['''^src/relay/mint-routes\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^a-test-key-123456$''']
+
+[[allowlists]]
+description = "Public synthetic encryption echo fixture"
+condition = "AND"
+paths = ['''^src/mint-runtime/windmill\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^0123456789abcdef$''']
