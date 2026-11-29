@@ -172,6 +172,7 @@ class Supervisor implements VaultSupervisor {
         method: 'POST',
         path: '/lock',
         schema: messageDataSchema,
+        unqueued: true,
       });
       recordLock(this.#logger, locked);
       await this.#stopServe();
