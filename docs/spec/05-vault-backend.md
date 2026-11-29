@@ -149,6 +149,15 @@ bitwarden.com (US and EU), self-hosted Bitwarden and Vaultwarden.
   with the message `the vault did not answer within 60 s`, distinct from the message for a refused
   or reset connection, so a `bw serve` that stops answering can never leave an MCP request hanging
   with nothing logged or hold up shutdown, and the log tells a stalled child from one that is gone.
+- **VAULT-20** `bw serve` runs one call at a time. Every call (status, unlock, sync, reads and
+  writes) waits for the calls queued before it to finish, first come first served, and the
+  VAULT-16 bound covers the wait and the call together: a call still waiting when it elapses is
+  reported as that timeout and is never sent. The CLI writes its state file under a file lock with
+  a bounded retry, and a command that cannot take the lock in time makes the whole `bw serve`
+  process exit (`Lock file is already being held`), which VAULT-6 then has to restart; overlapping
+  commands are what lose that race, so vaultgate never sends two at once. The one exception is the
+  shutdown `POST /lock` (VAULT-7), sent at once beside any call in progress because the child is
+  stopped straight afterwards either way.
 
 ## 5.5 Secret material in memory
 

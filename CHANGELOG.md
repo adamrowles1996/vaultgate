@@ -12,6 +12,13 @@ All notable changes to this project are documented here. The format follows
   `MemoryHigh=768M`, `MemoryMax=1G`, `CPUWeight=25` on a dedicated host, so a runaway SSH
   command is OOM-killed in its own slice instead of exhausting the host. Re-runs keep it current.
 
+### Fixed
+
+- VAULT-20: `bw serve` no longer exits under concurrent load (`Lock file is already being held`),
+  which failed every vault call until it restarted. vaultgate now sends it one call at a time; the
+  60 s bound covers the wait, and a call still waiting then times out unsent. Only the shutdown
+  `POST /lock` skips the queue.
+
 ## [0.1.0-rc.36] - 2026-11-20
 
 ### Added
