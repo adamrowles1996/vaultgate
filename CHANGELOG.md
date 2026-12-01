@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.38] - 2026-12-01
+
 ### Fixed
 
 - VAULT-21: status polls no longer crash `bw serve`. VAULT-20 alone did not stop the
@@ -716,7 +718,8 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.37...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.38...HEAD
+[0.1.0-rc.38]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.37...v0.1.0-rc.38
 [0.1.0-rc.37]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.36...v0.1.0-rc.37
 [0.1.0-rc.36]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.35...v0.1.0-rc.36
 [0.1.0-rc.35]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.34...v0.1.0-rc.35
