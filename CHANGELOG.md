@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- VAULT-21: status polls no longer crash `bw serve`. VAULT-20 alone did not stop the
+  `Lock file is already being held` exits: Bitwarden CLI 2026.9.0 re-parses its whole state file
+  under that lock for every state access, and the credential relay's `/status`, which every cloud
+  session polls at start-up, cost one `bw serve` call per poll. Herds of polls kept the lock held
+  until `bw serve` exited, and polls during the restart set off the next exit. A status read now
+  sends nothing while the backend is not ready, and at most one `GET /status` every 5 s while it is.
+
 ## [0.1.0-rc.37] - 2026-11-29
 
 ### Added

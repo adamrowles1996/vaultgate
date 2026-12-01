@@ -158,6 +158,18 @@ bitwarden.com (US and EU), self-hosted Bitwarden and Vaultwarden.
   commands are what lose that race, so vaultgate never sends two at once. The one exception is the
   shutdown `POST /lock` (VAULT-7), sent at once beside any call in progress because the child is
   stopped straight afterwards either way.
+- **VAULT-21** A status read (`VaultClient.status`, which the credential relay's `/status`, the
+  console and `vault_status` use) costs `bw serve` at most one `GET /status` every 5 s. While the
+  backend is not ready (VAULT-5) the answer is `unavailable` and nothing is sent. While it is
+  ready, one live answer is shared by every caller for 5 s, and a call already in flight is joined,
+  never repeated. An answer is never reused after the backend stops being ready, so a restart or
+  a reconfiguration always asks afresh. Status is what clients poll: every cloud session's
+  start-up waits on the relay's `/status` every 2 s per server. Bitwarden CLI 2026.9.0 re-reads
+  and re-parses its whole state file under the VAULT-20 file lock for every state access, about
+  60 ms each for a vault of 1,400 items. So a herd of polls kept that lock held almost all the
+  time: in-process state reads lost the race and `bw serve` exited, and polls that arrived during
+  the restart set off the next exit. Supervisor start-up keeps its own `GET /status` (VAULT-5),
+  which this does not touch.
 
 ## 5.5 Secret material in memory
 
