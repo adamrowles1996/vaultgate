@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- RELAY-18: the credential relay answers `GET /metadata/object/item/<id or term>` and
+  `GET /metadata/list/object/items?search=<term>`: the item and list routes' bodies, scope and
+  lookup rules, built from the item summary alone, with `notes`, `login.password` and every
+  hidden field's value `null`. They never read a secret, so a client that only compares views of
+  the vault (the fleet's `bw serve` drift probe) no longer receives every matching item's
+  secrets on each probe. They are audited as `relay.item_metadata` and `relay.list_metadata`.
+
 ## [0.1.0-rc.38] - 2026-12-01
 
 ### Fixed
