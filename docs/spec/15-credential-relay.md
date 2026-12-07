@@ -88,6 +88,8 @@ the threat model (T51 to T58) states what they do not cover.
   | `GET /list/object/items?search=<term>`                        | `{"object":"list","data":[<item>…]}` (RELAY-6)                                  |
   | `GET /object/item/<id or term>`                               | `<item>` (RELAY-7)                                                              |
   | `GET /object/{username,password,notes,totp,uri}/<id or term>` | `{"object":"string","data":<value>}`; the empty string when the item holds none |
+  | `GET /metadata/list/object/items?search=<term>`               | `{"object":"list","data":[<item metadata>…]}` (RELAY-6, RELAY-18)               |
+  | `GET /metadata/object/item/<id or term>`                      | `<item metadata>` (RELAY-18)                                                    |
 
   Any other path or method, `/unlock`, `/lock`, writes, `/generate` and the folder and collection
   lists included, MUST be answered `404` with `{"success":false,"message":"Unknown route."}`.
@@ -105,6 +107,11 @@ the threat model (T51 to T58) states what they do not cover.
   `login` (`uris`, `username`, `password`, `totp`) or `secureNote`, `collectionIds`,
   `revisionDate`. `login.totp` MUST always be `null`: a TOTP seed never leaves vaultgate, and the
   current code is answered on the `totp` route only.
+- **RELAY-18** The `/metadata` routes MUST answer as the item and list routes do (RELAY-4,
+  RELAY-6, RELAY-7), from the item's summary alone and without reading any secret: `notes`,
+  `login.password` and every hidden field's `value` MUST be `null` whether or not the item holds
+  one. They serve a client that compares views of the vault, such as a drift monitor, without
+  handing it the secrets it does not need.
 - **RELAY-13** `POST /sync` MUST ask for the operator's own sync (VAULT-19), which joins a sync
   already running, and MUST answer only once that sync has finished: `Syncing complete.` when it
   succeeded, otherwise as RELAY-10 (`503` while the vault is unavailable, `500` for any other
@@ -155,10 +162,10 @@ already gave.
 ## 15.6 Audit, limits and failures
 
 - **RELAY-8** Every request MUST be audited in category `relay`: `relay.denied` for every refusal
-  of 15.3 with its reason, and `relay.status`, `relay.sync`, `relay.list`, `relay.item` or
-  `relay.secret` for every routed request, each with the caller's node name and address, and
-  for item reads the item id and, for scalars, the field. The list route records one event per
-  item it answers. A lookup that finds nothing or several items records the term. No event MAY
+  of 15.3 with its reason, and `relay.status`, `relay.sync`, `relay.list`, `relay.item`,
+  `relay.list_metadata`, `relay.item_metadata` or `relay.secret` for every routed request, each
+  with the caller's node name and address, and for item reads the item id and, for scalars, the
+  field. Each list route records one event per item it answers. A lookup that finds nothing or several items records the term. No event MAY
   carry a secret value.
 - **RELAY-9** Each node MUST be limited to 300 requests per minute (a token bucket); a request over
   the limit MUST be answered `429` with `Retry-After` and recorded as `relay.denied`.

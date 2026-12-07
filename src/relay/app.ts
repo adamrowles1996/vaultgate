@@ -18,6 +18,7 @@ import {
   handleStatus,
   handleSync,
   type HandlerDependencies,
+  METADATA,
 } from './handlers.ts';
 import { SCALAR_KINDS, type ScalarKind } from './item-body.ts';
 import { handleMcpToken, type IssueMcpToken } from './mcp-token.ts';
@@ -140,6 +141,24 @@ function addMcpTokenRoute(app: RelayApp, dependencies: RelayAppDependencies): vo
   }
 }
 
+/**
+RELAY-18: the item and list routes again under `/metadata`, answering metadata only.
+*/
+function addMetadataRoutes(app: RelayApp, dependencies: RelayAppDependencies): void {
+  app.get('/metadata/list/object/items', async (context) =>
+    send(
+      context,
+      await handleList(dependencies, context.var.caller, context.req.query('search'), METADATA),
+    ),
+  );
+  app.get('/metadata/object/item/:id', async (context) =>
+    send(
+      context,
+      await handleItem(dependencies, context.var.caller, context.req.param('id'), METADATA),
+    ),
+  );
+}
+
 export function createRelayApp(dependencies: RelayAppDependencies): RelayApp {
   const app = new Hono<RelayEnvironment>();
   const hosts = expectedHosts(dependencies.listen);
@@ -182,6 +201,7 @@ export function createRelayApp(dependencies: RelayAppDependencies): RelayApp {
   app.get('/object/item/:id', async (context) =>
     send(context, await handleItem(dependencies, context.var.caller, context.req.param('id'))),
   );
+  addMetadataRoutes(app, dependencies);
   app.get('/object/:kind/:id', async (context) => {
     const kind = context.req.param('kind');
     if (!isScalarKind(kind)) {
