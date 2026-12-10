@@ -1,3 +1,4 @@
+// cspell:words internalinfra
 import { describe, expect, it, vi } from 'vitest';
 
 import { fileRegistrations } from '../auth/relay-registration.ts';

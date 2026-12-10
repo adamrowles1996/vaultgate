@@ -118,7 +118,7 @@ describe('relay access tokens', () => {
     );
   });
 
-  it('RELAY-21 refuses empty, disallowed, unconsented and expired registered token grants', () => {
+  it('RELAY-21 refuses empty, disallowed, expired and consent-exceeding registered token grants', () => {
     const context = setup();
     for (const registration of [
       { expiresAt: 2_000_000, mcpScopes: [] },

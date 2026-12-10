@@ -21,11 +21,12 @@ the registrar; do not merge caller-authored registrations into the file.
 The reviewed publisher command is:
 
 ```sh
-node scripts/publish-relay-registrations.mjs candidate.json /trusted/registrations.json
+node dist/cli.js relay publish-registrations candidate.json /trusted/registrations.json
 ```
 
-Run it from a source checkout with Node 26 as the trusted publishing
-service. The published file is mode 0600: its owner UID must be the UID
+Run the compiled CLI with Node 26 as the trusted publishing service.
+This command does not need vault credentials or load the server configuration.
+The published file is mode 0600: its owner UID must be the UID
 that reads it in the relay container. Keep the directory root-owned with
 write access granted only to that publishing service, and mount it
 read-only in the relay. Never expose this command as a worker-accessible

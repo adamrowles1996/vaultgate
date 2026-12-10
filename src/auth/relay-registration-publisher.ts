@@ -24,7 +24,7 @@ const MAX_BYTES = 1024 * 1024;
 const FAILURE = 'Relay registration publication failed.';
 
 /**
-RELAY-19: bound allocation and refuse symlinks and nonregular inputs.
+RELAY-19: bound allocation and refuse symlinks and inputs that are not regular files.
 */
 function readCandidate(candidate: string): string {
   const fd = openSync(candidate, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
