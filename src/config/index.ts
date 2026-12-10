@@ -127,6 +127,8 @@ function toConfig(data: ParsedEnvironment): Config {
       allowAnyCommand: data.VAULTGATE_ACTIONS_ALLOW_ANY_COMMAND,
     },
     relay: {
+      registrationMode: data.VAULTGATE_RELAY_REGISTRATION_MODE,
+      registrationsFile: data.VAULTGATE_RELAY_REGISTRATIONS_FILE,
       listen: data.VAULTGATE_RELAY_LISTEN,
       tags: data.VAULTGATE_RELAY_TAGS,
       collections: data.VAULTGATE_RELAY_COLLECTIONS,

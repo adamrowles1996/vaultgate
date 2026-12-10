@@ -27,9 +27,14 @@ import { findInScope, type RelayScope, resolveOne } from './scope.ts';
 
 import type { RelaySync } from './sync.ts';
 import type { AuditDetails, AuditOutcome, AuditSink } from '../audit/event.ts';
+import type { RelayRegistration } from '../auth/relay-registration.ts';
 import type { ItemSummary, VaultClient, VaultError, VaultResult } from '../vault/client.ts';
 
 export interface Caller {
+  /**
+  RELAY-19: present only after a trusted registration has been checked.
+  */
+  readonly registration?: RelayRegistration;
   /**
   The node's MagicDNS name (RELAY-3).
   */
@@ -74,7 +79,14 @@ function record(
     itemId: event.itemId,
     field: event.field,
     ip: caller.ip,
-    details: { node: caller.node, ...event.details },
+    details: {
+      node: caller.node,
+      ...(caller.registration !== undefined && {
+        nodeId: caller.registration.nodeId,
+        sessionId: caller.registration.sessionId,
+      }),
+      ...event.details,
+    },
   });
 }
 
@@ -144,7 +156,12 @@ async function lookUp(
     record(dependencies, caller, action, { outcome: 'failure', details: { reason: 'term' } });
     return term;
   }
-  const matches = await findInScope(dependencies.vault, dependencies.scope, term);
+  const matches = await findInScope(
+    dependencies.vault,
+    dependencies.scope,
+    term,
+    caller.registration,
+  );
   if (!matches.ok) {
     record(dependencies, caller, action, { outcome: failed(matches.error) });
     return vaultFailure(matches.error);
@@ -232,7 +249,12 @@ export async function handleList(
     record(dependencies, caller, view.list, { outcome: 'failure', details: { reason: 'term' } });
     return search;
   }
-  const matches = await findInScope(dependencies.vault, dependencies.scope, search);
+  const matches = await findInScope(
+    dependencies.vault,
+    dependencies.scope,
+    search,
+    caller.registration,
+  );
   if (!matches.ok) {
     record(dependencies, caller, view.list, { outcome: failed(matches.error) });
     return vaultFailure(matches.error);
