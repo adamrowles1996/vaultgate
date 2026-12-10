@@ -18,8 +18,10 @@ describe('describeConfig', () => {
     const { config } = unwrapOk(loadConfig(REQUIRED));
     const description = describeConfig(config);
     expect(description['secrets']).toStrictEqual({
-      secretKey: '[set]', masterPassword: '[set]',
-      clientSecret: '[set]', bootstrapToken: '[unset]',
+      secretKey: '[set]',
+      masterPassword: '[set]',
+      clientSecret: '[set]',
+      bootstrapToken: '[unset]',
     });
     expect(description['publicUrl']).toBe('https://vault.example.com');
     const serialised = JSON.stringify(description);
@@ -29,9 +31,12 @@ describe('describeConfig', () => {
   });
 
   it('marks a present bootstrap token as set', () => {
-    const { config } = unwrapOk(loadConfig({
-      ...REQUIRED, VAULTGATE_BOOTSTRAP_TOKEN: 'bootstrap-token-of-sixteen',
-    }));
+    const { config } = unwrapOk(
+      loadConfig({
+        ...REQUIRED,
+        VAULTGATE_BOOTSTRAP_TOKEN: 'bootstrap-token-of-sixteen',
+      }),
+    );
     expect(describeConfig(config)['secrets']).toMatchObject({ bootstrapToken: '[set]' });
   });
 });
