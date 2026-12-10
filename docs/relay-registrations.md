@@ -1,5 +1,12 @@
 # Registered fleet credential relay
 
+> **Deployment warning:** set
+> `VAULTGATE_RELAY_REGISTRATION_MODE=log-only` on VM 130 **before**
+> upgrading. The default is `enforce`; combined with today's
+> `VAULTGATE_RELAY_ALL_ITEMS=true`, configuration validation fails at
+> startup and **all of Vaultgate fails to start**, not just the relay.
+> No deployment is authorised by this PR.
+
 This is a source change for review, not a deployment. VM 130, the running
 relay, tailnet, ACLs, keys and vault items are unchanged.
 
@@ -71,6 +78,13 @@ registrar supplies these records, cloud sessions will fail in enforcement
 mode. This is an explicit rollout prerequisite, not an implemented
 fleet_delegate integration.
 
+**Residual OPEN — step 1b:** add and prove an automatic trusted per-session
+registration path before enabling enforcement for cloud sessions. Its
+minter must be beyond the session's ability to forge and must bind StableID,
+session identity, expiry and scope. Operator manifests are accepted for
+step 1 while this runs in explicit log-only mode; they do not close the
+automatic-registration residual.
+
 ## Enforcement
 
 `VAULTGATE_RELAY_REGISTRATION_MODE=enforce` is the default. Startup
@@ -112,23 +126,35 @@ when the registration changes.
 
 Deployment remains a separate authorised operation.
 
-1. Before deploying, inventory live fleet sessions, host consumers and their
+1. Before the upgrade, explicitly configure `log-only` as the first warning
+   requires. Confirm the existing whole-vault setting will not trigger the
+   default enforcement validation failure and take all of Vaultgate down.
+2. Before deploying, check relay audit records for existing fleet reads of
+   every item whose name contains `tailscale` or `tailnet`, including any
+   cloud egress or join key. List those consumers and obtain Jake's decision
+   before deploying: the new exclusion applies even in log-only mode and
+   could otherwise break them. No such live audit or deployment is implied
+   by this source PR.
+3. Inventory live fleet sessions, host consumers and their
    credential needs. Confirm the trusted registrar can prove each node's
    StableID/session binding. Prepare registrations and explicit fleet scope;
    omit every tailnet-control item. Confirm the log collector alerts on
    `relay.denied` registration reasons and
    `relay.registration_would_deny`; test the alert delivery.
-2. Deploy with explicit `VAULTGATE_RELAY_REGISTRATION_MODE=log-only`.
+4. Deploy only after separate authorisation, with explicit
+   `VAULTGATE_RELAY_REGISTRATION_MODE=log-only`.
    This migration mode preserves legacy admission, item scope and token
    issuance while recording registration failures. The tailnet-name
    exclusion applies in both modes. A log-only install is **not secured**.
    Deploying without that flag fails closed instead of implicitly retaining
    the old policy.
-3. Populate and renew registrations through the trusted registrar. Exercise
+5. Populate and renew registrations through the trusted registrar. Exercise
    every legitimate host/session, including its next token refresh, against
    a separate enforcement canary. Prove denied-node logs reach the alert
    destination. Resolve every unexplained denial before switching.
-4. Set ALL_ITEMS=false and explicit collection/item scope, then enforce.
+6. Only after step 1b is merged and proven for cloud sessions, and a separate
+   deployment is authorised, set ALL_ITEMS=false and explicit
+   collection/item scope, then enforce.
    Observe denials, scoped lookups and successful legitimate refreshes.
    Record the maximum configured access-token TTL and wait that long after
    the last broad token could be minted. Until pre-enforcement tokens have
