@@ -92,6 +92,8 @@ const baseEnvironmentSchema = z.object({
   VAULTGATE_RELAY_ALL_ITEMS: booleanSchema('false'),
   VAULTGATE_RELAY_TAILSCALE_SOCKET: z.string().startsWith('/').default(DEFAULT_TAILSCALE_SOCKET),
   VAULTGATE_RELAY_MCP_CLIENT: relayMcpClientSchema,
+  VAULTGATE_RELAY_REGISTRATION_MODE: z.enum(['log-only', 'enforce']).default('enforce'),
+  VAULTGATE_RELAY_REGISTRATIONS_FILE: z.string().startsWith('/').optional(),
 });
 
 type BaseEnvironment = z.output<typeof baseEnvironmentSchema>;
@@ -102,6 +104,22 @@ RELAY-1: a relay with a listen address needs a tag to admit and something to ans
 function relayRules(data: BaseEnvironment, context: z.RefinementCtx): void {
   if (data.VAULTGATE_RELAY_LISTEN === undefined) {
     return;
+  }
+  if (data.VAULTGATE_RELAY_REGISTRATION_MODE === 'enforce') {
+    if (data.VAULTGATE_RELAY_REGISTRATIONS_FILE === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['VAULTGATE_RELAY_REGISTRATIONS_FILE'],
+        message: 'is required in enforce mode',
+      });
+    }
+    if (data.VAULTGATE_RELAY_ALL_ITEMS) {
+      context.addIssue({
+        code: 'custom',
+        path: ['VAULTGATE_RELAY_ALL_ITEMS'],
+        message: 'must be false in enforce mode; configure explicit collections or items',
+      });
+    }
   }
   if (data.VAULTGATE_RELAY_TAGS.length === 0) {
     context.addIssue({

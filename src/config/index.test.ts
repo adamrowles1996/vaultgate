@@ -81,6 +81,8 @@ describe('loadConfig', () => {
         allowAnyCommand: false,
       },
       relay: {
+        registrationMode: 'enforce',
+        registrationsFile: undefined,
         listen: undefined,
         tags: [],
         collections: [],
@@ -176,6 +178,8 @@ describe('loadConfig', () => {
         allowAnyCommand: false,
       },
       relay: {
+        registrationMode: 'enforce',
+        registrationsFile: undefined,
         listen: undefined,
         tags: [],
         collections: [],

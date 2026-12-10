@@ -180,7 +180,26 @@ already gave.
   function the composition layer passes it (RELAY-14); it MUST NOT import `src/bitwarden/`, `src/storage/` or
   another feature, and no feature but the composition layer MAY import it.
 
-## 15.7 Non-goals
+## 15.7 Registered fleet nodes (RELAY-19 to RELAY-21)
+
+The following requirements supersede the tag-only and full-scope clauses
+above in enforcement mode. See [registration and rollout](../relay-registrations.md)
+for the trusted publisher contract and the explicit log-only migration.
+
+- **RELAY-19** Every request MUST resolve the daemon's StableID to an
+  unexpired trusted registration. Missing, unknown and expired nodes and
+  unavailable or invalid registration files MUST be denied and audited.
+  Registration is operator supplied; a tag, name, header or client-side
+  marker MUST NOT establish it. Explicit log-only mode MUST record what
+  enforcement would refuse while preserving legacy admission.
+- **RELAY-20** Enforcement MUST reject whole-vault configuration and
+  intersect global item/collection scope with the registration on every
+  read route. Tailnet-control names MUST be excluded in both modes.
+- **RELAY-21** Registered MCP tokens MUST be bounded by registration scope,
+  live consent and registration expiry. Item-unrestricted MCP vault scopes
+  MUST NOT be issued to registered nodes. No refresh token is issued.
+
+## 15.8 Non-goals
 
 - No writes, no unlock and no vault administration on the relay, ever.
 - No authentication other than the tailnet identity: there is no relay token to leak, and no
