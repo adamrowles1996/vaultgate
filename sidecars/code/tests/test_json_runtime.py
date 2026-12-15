@@ -1,4 +1,5 @@
 """A resolving install must not silently reintroduce the unpatched JSON distribution."""
+# cspell:ignore syspath
 
 from __future__ import annotations
 
