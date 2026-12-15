@@ -249,6 +249,7 @@
     "sudoedit",
     "SUIDSGID",
     "sysconf",
+    "syspath",
     "systemd",
     "tailnet",
     "tailscaled",
