@@ -28,6 +28,9 @@ allowing pip to resolve Semble's original requirements would reinstall the vulne
 The suite checks fresh isolated interpreters with either dependency imported first and checks
 that no `orjson` distribution is installed; it also runs real builds, persisted-index reloads,
 spawned children and independent-process search parity. The runtime audit has no suppression.
+Every service boot, the image build and the systemd installer's staged-venv check also reject
+an installed `orjson` distribution or a legacy import that does not resolve to meteorjson.
+The installer checks before activation; a boot failure exits before loading the search engine.
 
 Protocol requests and responses use standard-library `json`, but that does not make the old
 dependency unexposed. Repository-controlled filenames, source chunks and token maps reach
