@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows
 - Reject a code-sidecar install or boot if the original `orjson` distribution is present or
   its compatibility import no longer resolves to meteorjson, before activating the installation
   or loading the search engine.
+
 ### Added
 
 - HTTP targets can set `policy.redact_query_params` to mask destination-issued query tokens
