@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Replace the code sidecar's unpatched `orjson` dependency with pinned `meteorjson` 3.13.0.
+  Its compatibility shim serves Semble and vicinity's legacy imports; the original package is
+  excluded from the lock and every runtime export. No dependency-audit exception is added.
+
 ## [0.1.0-rc.39] - 2026-12-07
 
 ### Added
