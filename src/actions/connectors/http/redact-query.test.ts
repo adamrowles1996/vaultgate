@@ -1,3 +1,4 @@
+// cspell:ignore oken
 import { describe, expect, it } from 'vitest';
 
 import { redactQuery } from './redact-query.ts';
