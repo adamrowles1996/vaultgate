@@ -19,8 +19,9 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - HTTP targets can set `policy.redact_query_params` to mask destination-issued query tokens
-  in text and JSON response bodies before they reach an agent. JSON escapes and nested URLs
-  are covered; malformed or capped JSON is withheld. Binary handling and output caps remain.
+  in visible response headers and text and JSON bodies before they reach an agent. JSON escapes,
+  nested URLs and HTML/XML ampersand entities are covered; malformed or capped JSON is withheld.
+  Binary handling and output caps remain.
 
 ## [0.1.0-rc.39] - 2026-12-07
 

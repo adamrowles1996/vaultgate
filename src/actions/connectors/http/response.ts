@@ -10,7 +10,7 @@ import { isUtf8 } from 'node:buffer';
 import { isTlsErrorCode } from '../../../net/tls-error.ts';
 import { ActionError } from '../../errors.ts';
 
-import { redactQuery } from './redact-query.ts';
+import { redactQuery, redactQueryText } from './redact-query.ts';
 
 import type { HttpPolicy } from './schemas.ts';
 import type { ConnectorOutput } from '../connector.ts';
@@ -43,11 +43,13 @@ function isText(contentType: string | null, bytes: Buffer): boolean {
   return isTextual && isUtf8(bytes);
 }
 
-function visibleHeaders(headers: Headers, names: readonly string[]): Record<string, string> {
+function visibleHeaders(headers: Headers, policy: HttpPolicy): Record<string, string> {
   return Object.fromEntries(
-    names.flatMap((name) => {
+    policy.response_headers.flatMap((name) => {
       const value = headers.get(name);
-      return value === null ? [] : [[name, value] as const];
+      return value === null
+        ? []
+        : [[name, redactQueryText(value, policy.redact_query_params)] as const];
     }),
   );
 }
@@ -78,7 +80,7 @@ function isCutText(contentType: string | null, raw: Buffer, policy: HttpPolicy):
 export function toOutput(response: Response, raw: Buffer, policy: HttpPolicy): ConnectorOutput {
   const result = {
     status: response.status,
-    headers: visibleHeaders(response.headers, policy.response_headers),
+    headers: visibleHeaders(response.headers, policy),
     bytes: raw.length,
   };
   if (

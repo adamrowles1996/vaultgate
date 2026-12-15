@@ -4,8 +4,8 @@
  * Matching query assignments conservatively also covers relative URLs.
  */
 const MARKER = '[redacted:query]';
-const TEXT_ASSIGNMENT = /([?&])([^?&#=\s"<>]+)=[^&#\s"<>]*/gu;
-const JSON_ASSIGNMENT = /([?&])([^?&#=\s<>]+)=[^&#\s<>]*/gu;
+const TEXT_ASSIGNMENT = /(\?|&(?:amp;)?)([^?&#=\s"<>]+)=[^&#\s"<>]*/gu;
+const JSON_ASSIGNMENT = /(\?|&(?:amp;)?)([^?&#=\s<>]+)=[^&#\s<>]*/gu;
 const JSON_STRING = /"(?:[^"\\]|\\.)*"/gu;
 
 function redactText(text: string, names: ReadonlySet<string>, assignment: RegExp): string {
@@ -18,6 +18,14 @@ function redactText(text: string, names: ReadonlySet<string>, assignment: RegExp
     }
     return whole;
   });
+}
+
+/**
+ * Visible header values are text, never JSON documents. Retain the empty
+ * policy's exact value and mask query assignments without interpreting it.
+ */
+export function redactQueryText(text: string, parameters: readonly string[]): string {
+  return parameters.length === 0 ? text : redactText(text, new Set(parameters), TEXT_ASSIGNMENT);
 }
 
 /**

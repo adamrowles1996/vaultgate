@@ -94,9 +94,9 @@ statement separator hide.
 ## 14.2 `http`
 
 `policy.redact_query_params` is an optional list (default empty, at most 100 names of 1–256
-characters) of case-sensitive query parameter names. In textual response bodies, values of
+characters) of case-sensitive query parameter names. In visible response headers and textual response bodies, values of
 matching `?name=value` and `&name=value` assignments are replaced with `[redacted:query]`,
-including repeated names, relative URLs and percent-encoded names. Matching is conservative:
+including repeated names, relative URLs, percent-encoded names and HTML/XML `&amp;` query separators (which are preserved). Matching is conservative:
 query-looking text is masked even outside an absolute URL. JSON strings (keys included) are
 decoded before matching, so escapes and nesting cannot hide a token; other formatting is kept.
 Malformed or capped JSON bodies are withheld as `[redacted:query]` rather than returned with
@@ -104,6 +104,7 @@ uninterpreted escapes. This applies to JSON media types and bodies beginning wit
 array or string. Binary bodies are unchanged. Redaction runs before the engine's credential
 scrub and output cap; the source byte count and source truncation are retained. This is per
 target and does not replace the injected-credential scrubber or redact arbitrary body fields.
+Header values always use text matching, including `Location` on unfollowed redirects.
 
 | Document      | Fields                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

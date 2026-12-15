@@ -8,6 +8,43 @@ import { httpPolicySchema } from './schemas.ts';
 const POLICY = httpPolicySchema.parse({ allowed_paths: ['/**'], redact_query_params: ['token'] });
 
 describe('response query redaction', () => {
+  it('masks HTML and XML ampersand entities while keeping separators and other parameters unchanged', () => {
+    const text =
+      '<a href="https://example.com/?ref=keep&amp;token=fixture&amp;sig=second&amp;%74oken=third&amp;other=end">link</a>';
+    const expected =
+      '<a href="https://example.com/?ref=keep&amp;token=[redacted:query]&amp;sig=[redacted:query]&amp;%74oken=[redacted:query]&amp;other=end">link</a>';
+    for (const type of ['text/html', 'application/xml']) {
+      expect(redactQuery(Buffer.from(text), type, ['token', 'sig']).toString()).toBe(expected);
+    }
+    const json = Buffer.from(JSON.stringify({ nested: [{ markup: text }] }));
+    expect(redactQuery(json, 'application/json', ['token', 'sig']).toString()).toBe(
+      JSON.stringify({ nested: [{ markup: expected }] }),
+    );
+  });
+
+  it('masks configured names in every visible header, including Location redirect signatures', () => {
+    const location = 'https://download.example.com/logs?ref=keep&sig=fixture&token=second#part';
+    const response = new Response(null, {
+      status: 302,
+      headers: { location, 'x-hidden': '/?sig=hidden', 'x-note': '[opaque]?token=note&ref=keep' },
+    });
+    const policy = httpPolicySchema.parse({
+      ...POLICY,
+      redact_query_params: ['token', 'sig'],
+      response_headers: ['location', 'x-note'],
+    });
+    const output = toOutput(response, Buffer.alloc(0), policy);
+    expect(output.result['headers']).toStrictEqual({
+      location:
+        'https://download.example.com/logs?ref=keep&sig=[redacted:query]&token=[redacted:query]#part',
+      'x-note': '[opaque]?token=[redacted:query]&ref=keep',
+    });
+    const defaultPolicy = httpPolicySchema.parse({ allowed_paths: ['/**'] });
+    expect(toOutput(response, Buffer.alloc(0), defaultPolicy).result['headers']).toStrictEqual({
+      location,
+    });
+  });
+
   it('preserves the default body and unselected query parameters byte for byte', () => {
     const raw = Buffer.from('https://example.com/?token=fixture&other=kept');
     expect(redactQuery(raw, 'text/plain', [])).toBe(raw);

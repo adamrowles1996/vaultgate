@@ -246,8 +246,8 @@ const policy: readonly FieldDescriptor[] = [
     kind: 'lines',
     fallback: [],
     help:
-      'One case-sensitive name per line. Masks these query values in text and JSON response ' +
-      'bodies with [redacted:query], including destination-issued download tokens. Binary ' +
+      'One case-sensitive name per line. Masks these query values in visible response headers ' +
+      'and text and JSON bodies with [redacted:query], including download tokens. Binary ' +
       'bodies are unchanged. Malformed or truncated JSON is withheld.',
   },
   {
