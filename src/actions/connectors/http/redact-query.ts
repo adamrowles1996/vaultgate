@@ -10,7 +10,8 @@ const JSON_STRING = /"(?:[^"\\]|\\.)*"/gu;
 
 function redactText(text: string, names: ReadonlySet<string>, assignment: RegExp): string {
   return text.replaceAll(assignment, (whole: string, separator: string, name: string) => {
-    for (const [key] of new URLSearchParams(`${name}=`)) {
+    const query = new URLSearchParams(`${name}=`);
+    for (const [key] of query) {
       if (names.has(key)) {
         return `${separator}${name}=${MARKER}`;
       }
