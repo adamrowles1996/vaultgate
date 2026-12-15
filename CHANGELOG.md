@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.40] - 2026-12-15
+
 ### Security
 
 - Replace the code sidecar's unpatched `orjson` dependency with pinned `meteorjson` 3.13.0.
@@ -14,6 +16,11 @@ All notable changes to this project are documented here. The format follows
 - Reject a code-sidecar install or boot if the original `orjson` distribution is present or
   its compatibility import no longer resolves to meteorjson, before activating the installation
   or loading the search engine.
+### Added
+
+- HTTP targets can set `policy.redact_query_params` to mask destination-issued query tokens
+  in text and JSON response bodies before they reach an agent. JSON escapes and nested URLs
+  are covered; malformed or capped JSON is withheld. Binary handling and output caps remain.
 
 ## [0.1.0-rc.39] - 2026-12-07
 
@@ -738,7 +745,8 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.39...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.40...HEAD
+[0.1.0-rc.40]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.39...v0.1.0-rc.40
 [0.1.0-rc.39]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.38...v0.1.0-rc.39
 [0.1.0-rc.38]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.37...v0.1.0-rc.38
 [0.1.0-rc.37]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.36...v0.1.0-rc.37
