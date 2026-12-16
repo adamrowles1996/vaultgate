@@ -85,6 +85,11 @@ does not know refuses to start, as does any build that finds a database written 
 version. In that case restore the pre-upgrade database from your backup and then start the
 previous release.
 
+The credential relay's caller tokens (spec 15.7a) keep their state in their own file, not the
+database, so they never block a rollback. To turn them off without changing version, set
+`VAULTGATE_RELAY_CALLER_TOKEN_MODE=off` and restart; an older release simply ignores the setting
+and the file.
+
 ## Keeping current
 
 Watch the repository's releases (GitHub → Watch → Custom → Releases). Security fixes are

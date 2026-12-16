@@ -8,7 +8,7 @@
 import type { VaultError } from '../vault/client.ts';
 
 export interface RelayReply {
-  readonly status: 200 | 400 | 403 | 404 | 429 | 500 | 503;
+  readonly status: 200 | 400 | 403 | 404 | 409 | 429 | 500 | 503;
   readonly body: Readonly<Record<string, unknown>>;
 }
 

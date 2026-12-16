@@ -4,8 +4,13 @@
  * for scripted retention; `--stream actions` exports the `action_calls` rows.
  * Reads the store read-only under the server's configuration and streams
  * the lines to standard output; nothing else in the process writes there.
+ *
+ * `relay publish-registrations` (RELAY-19) and `relay reset-caller-token`
+ * (RELAY-24) are the relay's operator commands; run the latter as the
+ * service's user, so the store it rewrites stays readable by the service.
  */
 import { parseExportArguments, USAGE, writeAuditExport } from './audit/export-command.ts';
+import { resetCallerToken } from './auth/relay-caller-tokens.ts';
 import { publishRelayRegistrations } from './auth/relay-registration-publisher.ts';
 import { loadConfig } from './config/index.ts';
 import { openReadOnlyDatabase } from './storage/database.ts';
@@ -26,6 +31,36 @@ function publishRegistrations(): void {
     publishRelayRegistrations(candidate, destination);
   } catch {
     process.stderr.write('Relay registration publication failed.\n');
+    process.exitCode = 1;
+  }
+}
+
+/**
+RELAY-24: `vaultgate relay reset-caller-token <StableID>` frees one node's binding so it can mint again.
+*/
+function resetCallerTokenCommand(): void {
+  const [nodeId] = commandArguments.slice(2);
+  if (nodeId === undefined || nodeId.length === 0 || commandArguments.length !== 3) {
+    process.stderr.write('Usage: vaultgate relay reset-caller-token <StableID>\n');
+    process.exitCode = 2;
+    return;
+  }
+  const loaded = loadConfig(process.env);
+  if (!loaded.ok) {
+    process.stderr.write(`vaultgate: ${loaded.error.message}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  const path = loaded.value.config.relay.callerTokensFile;
+  try {
+    const outcome = path === undefined ? 'absent' : resetCallerToken(path, nodeId);
+    process.stderr.write(
+      outcome === 'removed'
+        ? 'Caller token binding removed.\n'
+        : 'No caller token binding for that node.\n',
+    );
+  } catch {
+    process.stderr.write('Relay caller token store update failed.\n');
     process.exitCode = 1;
   }
 }
@@ -55,6 +90,8 @@ async function exportAudit(): Promise<void> {
 
 if (commandArguments[0] === 'relay' && commandArguments[1] === 'publish-registrations') {
   publishRegistrations();
+} else if (commandArguments[0] === 'relay' && commandArguments[1] === 'reset-caller-token') {
+  resetCallerTokenCommand();
 } else {
   await exportAudit();
 }

@@ -11,7 +11,10 @@ import {
   secretKeySchema,
 } from './primitives.ts';
 import {
+  CALLER_TOKEN_MODES,
+  DEFAULT_CALLER_TOKEN_TTL_DAYS,
   DEFAULT_TAILSCALE_SOCKET,
+  MAX_CALLER_TOKEN_TTL_DAYS,
   relayIdsSchema,
   relayListenSchema,
   relayMcpClientSchema,
@@ -94,6 +97,15 @@ const baseEnvironmentSchema = z.object({
   VAULTGATE_RELAY_MCP_CLIENT: relayMcpClientSchema,
   VAULTGATE_RELAY_REGISTRATION_MODE: z.enum(['log-only', 'enforce']).default('enforce'),
   VAULTGATE_RELAY_REGISTRATIONS_FILE: z.string().startsWith('/').optional(),
+  // RELAY-22 to RELAY-24: per-node caller tokens, off by default; no cross-field rule.
+  VAULTGATE_RELAY_CALLER_TOKEN_MODE: z.enum(CALLER_TOKEN_MODES).default('off'),
+  VAULTGATE_RELAY_CALLER_TOKENS_FILE: z.string().startsWith('/').optional(),
+  VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_CALLER_TOKEN_TTL_DAYS)
+    .default(DEFAULT_CALLER_TOKEN_TTL_DAYS),
 });
 
 type BaseEnvironment = z.output<typeof baseEnvironmentSchema>;

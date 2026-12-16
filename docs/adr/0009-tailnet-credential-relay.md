@@ -1,6 +1,6 @@
 # ADR 0009: A read-only credential relay for tagged tailnet nodes
 
-Date: 2026-10-14, amended 2026-10-26 (below). Status: accepted. Specification: [15 The credential relay](../spec/15-credential-relay.md).
+Date: 2026-10-14, amended 2026-10-26 and 2026-12-16 (below). Status: accepted. Specification: [15 The credential relay](../spec/15-credential-relay.md).
 
 ## Context
 
@@ -24,7 +24,8 @@ for tagged tailnet nodes.
 - **Compatible, not new.** It answers the read subset of `bw serve` (`/status`, `/list/object/items`,
   `/object/item`, `/object/{username,password,notes,totp,uri}`, and `/sync` as a no-op), so a
   client that already talks to a local `bw serve` switches by changing one URL.
-- **Identity from the tailnet.** There is no relay token. The local Tailscale daemon names the
+- **Identity from the tailnet.** There is no relay token (but see the 2026-12-16 amendment for an
+  optional additional factor). The local Tailscale daemon names the
   node behind each connection (`whois`), and only a node carrying a tag the operator listed is
   served, from its own address. A subnet router or exit node is never served, whatever its tags:
   what it forwards would arrive with its identity. Tailscale already holds a key per node and
@@ -60,3 +61,36 @@ later. It now asks for the operator's own sync (VAULT-19, the console's **Sync n
 callers together start at most one every 10 seconds; a request inside that window shares the sync
 already started (RELAY-13). A sync reads from the vault server and changes nothing in the vault,
 so the relay stays read-only.
+
+## Amendment, 2026-12-16: per-node caller tokens
+
+Decided on the operator's AI Question cee58db5 (14 December 2026): "require a per-session relay
+token that only agent processes hold, never the e2e test runner. Agents keep full access; only
+outside code (npm packages run by tests) is kept out."
+
+The decision above rejected a second credential because each sandbox would only have one more
+secret to hold. That reasoning assumed one trust domain per node. Agent sandboxes now run two:
+the agent as root, and an unprivileged local user that runs a pull request's untrusted code (its
+test runner and every package it installs) on the same ephemeral node. The tailnet names the node,
+so both reach the relay as the same caller, and no tag, scope or registration can tell them apart.
+
+The relay therefore gains an optional **caller token** (RELAY-22 to RELAY-24):
+
+- **Bound to the StableID, first come first served.** `POST /caller-token` hands the first asker
+  on a node one token and keeps only its hash; every later ask for that StableID is `409`. The
+  agent asks at session start, before any untrusted code runs, and keeps the token where the other
+  user cannot read it.
+- **An additional factor, not an identity.** Every other admission check still runs, the
+  registration check (RELAY-19) included; the token never establishes a registration and never
+  widens what a node may read. A node that holds its token keeps exactly the access it had.
+- **Staged.** `off` (the default) is the relay as it was. `log-only` records what `enforce` would
+  refuse. `enforce` refuses a bound node's requests without the token before any route runs,
+  `/mcp/token` included, so another local user can neither read a secret nor mint an MCP token.
+  A node that never minted is admitted in every mode; refusing it is left to a later mode.
+- **No migration.** The store is a file of hashes written by atomic rename under a lock, so
+  rolling back is setting the mode to `off`; the binary rolls back with no database change.
+
+What it does not do: code that runs on the node before the agent's mint wins the token (the agent
+then sees `409` and stops, rather than running unprotected); code running as the agent's own user
+can read the agent's copy of the token; and root on the node defeats it. The threat model (T60)
+records these residuals.
