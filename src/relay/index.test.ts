@@ -94,6 +94,29 @@ describe('createRelay', () => {
     expect(asked[0]?.path).toBe(`/localapi/v0/whois?addr=${PEER_ADDRESS}`);
   });
 
+  it('RELAY-24 leaves caller tokens off, and /caller-token unknown, unless configured', async () => {
+    const off = await relay(fakeLocalApi([])).request('/caller-token', {
+      method: 'POST',
+      headers: { host: RELAY_HOST },
+    });
+    expect(off.status).toBe(404);
+    const on = relay(fakeLocalApi([]), {
+      ...CONFIG,
+      callerTokenMode: 'enforce',
+      callerTokensFile: '/nonexistent/vaultgate-test/caller-tokens.json',
+      callerTokenTtlDays: 1,
+    });
+    const minted = await on.request('/caller-token', {
+      method: 'POST',
+      headers: { host: RELAY_HOST },
+    });
+    // The fake daemon names no StableID, so the route exists but refuses to mint.
+    expect(minted.status).toBe(403);
+    const unbound = relay(fakeLocalApi([]), { ...CONFIG, callerTokenMode: 'log-only' });
+    const status = await unbound.request('/status', { headers: { host: RELAY_HOST } });
+    expect(status.status).toBe(200);
+  });
+
   it('RELAY-3 refuses every caller when the LocalAPI socket cannot be reached', async () => {
     const response = await relay().request('/status', { headers: { host: RELAY_HOST } });
     expect(response.status).toBe(403);

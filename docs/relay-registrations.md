@@ -169,3 +169,50 @@ token issuance and reopens that risk. Do not restore whole-vault scope
 silently. Keep the built-in tailnet-name exclusion. No database schema
 change is needed for this patch, so rolling back the binary requires no
 database downgrade.
+
+## Caller tokens on registered nodes
+
+Caller tokens (spec 15.7a, RELAY-22 to RELAY-24) are a separate,
+additional factor and do not change anything above. They answer a
+different question: registration decides which **node** may use the
+relay; a caller token decides which **local user on that node** may.
+The token is bound to the same StableID, but it never establishes,
+extends or replaces a registration: a header still cannot register a
+node (RELAY-19), and `POST /caller-token` itself passes the
+registration check in its configured mode, so an unregistered node in
+`enforce` cannot mint either. A node holding its token keeps exactly the
+scope its registration gives it.
+
+The store (`VAULTGATE_RELAY_CALLER_TOKENS_FILE`, default
+`<VAULTGATE_DATA_DIR>/relay-caller-tokens.json`) is written by the relay
+itself, unlike the registration file: keep it in the service's own data
+directory, not the registrar's read-only mount. It holds only SHA-256
+hashes, node names and mint times.
+
+Rollout, independent of the registration rollout above and each step
+reversible by an environment change and a restart:
+
+1. Deploy with `VAULTGATE_RELAY_CALLER_TOKEN_MODE=off` (the default).
+   Admission is byte-for-byte what it was; the store is never read.
+2. Set `log-only`. Alert on `relay.caller_token_would_deny` and on
+   `relay.caller_token` failures.
+3. Make each agent mint at session start, before any untrusted code
+   runs, keep the token in a root-only file and send
+   `X-Vaultgate-Caller-Token` on every request. An agent that gets `409`
+   at start-up has lost its node to earlier code: it stops and reports,
+   it does not continue without the token.
+4. Once the agents' own traffic no longer produces would-deny events,
+   set `enforce`.
+
+Fleet hosts with persistent StableIDs mint once and keep their token.
+When an agent loses it, the operator clears that one binding with
+`node dist/cli.js relay reset-caller-token <StableID>` (run as the
+service user, under the server's configuration) and the agent mints
+again. A binding also lapses on its own after
+`VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` (default 30, at most 3650);
+until the agent mints again the node is unbound and the first local
+asker wins, so set the lifetime above the fleet hosts' lifetime or
+re-mint them on a schedule.
+
+Rollback: set `VAULTGATE_RELAY_CALLER_TOKEN_MODE=off` and restart. There
+is no migration; an older binary ignores both the setting and the file.

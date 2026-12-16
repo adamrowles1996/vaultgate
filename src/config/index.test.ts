@@ -83,6 +83,9 @@ describe('loadConfig', () => {
       relay: {
         registrationMode: 'enforce',
         registrationsFile: undefined,
+        callerTokenMode: 'off',
+        callerTokensFile: 'data/relay-caller-tokens.json',
+        callerTokenTtlDays: 30,
         listen: undefined,
         tags: [],
         collections: [],
@@ -180,6 +183,9 @@ describe('loadConfig', () => {
       relay: {
         registrationMode: 'enforce',
         registrationsFile: undefined,
+        callerTokenMode: 'off',
+        callerTokensFile: '/var/lib/vaultgate/relay-caller-tokens.json',
+        callerTokenTtlDays: 30,
         listen: undefined,
         tags: [],
         collections: [],

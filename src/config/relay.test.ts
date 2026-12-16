@@ -53,6 +53,9 @@ describe('relay configuration', () => {
     expect(config.relay).toStrictEqual({
       registrationMode: 'enforce',
       registrationsFile: undefined,
+      callerTokenMode: 'off',
+      callerTokensFile: 'data/relay-caller-tokens.json',
+      callerTokenTtlDays: 30,
       listen: undefined,
       tags: [],
       collections: [],
@@ -74,6 +77,9 @@ describe('relay configuration', () => {
     expect(config.relay).toStrictEqual({
       registrationMode: 'log-only',
       registrationsFile: undefined,
+      callerTokenMode: 'off',
+      callerTokensFile: 'data/relay-caller-tokens.json',
+      callerTokenTtlDays: 30,
       listen: { host: '100.64.0.10', port: 8087 },
       tags: ['tag:sandbox', 'tag:ci'],
       collections: [COLLECTION.toLowerCase()],
@@ -168,5 +174,48 @@ describe('relay configuration', () => {
       loadConfig({ ...enforced, VAULTGATE_RELAY_REGISTRATIONS_FILE: '/trusted/registry.json' }),
     );
     expect(loaded.config.relay.registrationMode).toBe('enforce');
+  });
+});
+
+describe('relay caller token configuration', () => {
+  it('RELAY-24 defaults caller tokens off, with a 30-day binding under the data directory', () => {
+    const { relay } = unwrapOk(loadConfig({ ...ENABLED, VAULTGATE_DATA_DIR: '/srv/vg' })).config;
+    expect(relay.callerTokenMode).toBe('off');
+    expect(relay.callerTokensFile).toBe('/srv/vg/relay-caller-tokens.json');
+    expect(relay.callerTokenTtlDays).toBe(30);
+  });
+
+  it.each(['off', 'log-only', 'enforce'])('RELAY-24 accepts caller token mode %s', (mode) => {
+    const loaded = unwrapOk(loadConfig({ ...ENABLED, VAULTGATE_RELAY_CALLER_TOKEN_MODE: mode }));
+    expect(loaded.config.relay.callerTokenMode).toBe(mode);
+    expect(loaded.warnings).toStrictEqual([]);
+  });
+
+  it('RELAY-24 refuses only an unknown mode, a relative store path or an out-of-range lifetime', () => {
+    expect(issues({ ...ENABLED, VAULTGATE_RELAY_CALLER_TOKEN_MODE: 'require' })).toContain(
+      'VAULTGATE_RELAY_CALLER_TOKEN_MODE',
+    );
+    expect(issues({ ...ENABLED, VAULTGATE_RELAY_CALLER_TOKENS_FILE: 'tokens.json' })).toContain(
+      'VAULTGATE_RELAY_CALLER_TOKENS_FILE',
+    );
+    for (const days of ['0', '3651', '1.5']) {
+      expect(issues({ ...ENABLED, VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS: days })).toContain(
+        'VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS',
+      );
+    }
+    const loaded = unwrapOk(
+      loadConfig({
+        ...REQUIRED,
+        VAULTGATE_RELAY_CALLER_TOKEN_MODE: 'enforce',
+        VAULTGATE_RELAY_CALLER_TOKENS_FILE: '/trusted/caller-tokens.json',
+        VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS: '7',
+      }),
+    );
+    expect(loaded.config.relay).toMatchObject({
+      listen: undefined,
+      callerTokenMode: 'enforce',
+      callerTokensFile: '/trusted/caller-tokens.json',
+      callerTokenTtlDays: 7,
+    });
   });
 });

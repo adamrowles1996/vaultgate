@@ -148,6 +148,7 @@ With the credential relay (spec 15, ADR 0009):
 | T57 | A locked vault, a slow daemon or an early start taking vaultgate down                             | The `whois` question is bounded at 2 s (RELAY-3); vault failures are `503`/`500`, never a partial item (RELAY-10); a failed bind is retried, never fatal (RELAY-2); the limiter holds at most 10 000 keys (RELAY-9, T21); relay callers start at most one sync every 10 s (RELAY-13)                                                                                                                                                                                                              |
 | T58 | A device behind a tagged subnet router or exit node reaching the relay with the router's identity | A node that routes for any address but its own is refused, whatever its tags, and the connection's address must be one of the node's own (RELAY-3)                                                                                                                                                                                                                                                                                                                                                |
 | T59 | A relay token outliving its purpose or carrying more than its client may                          | `/mcp/token` exists only when a client is configured; each token is an ordinary one-hour access token with no refresh token, stored as a hash and bound to the deployment; it carries every scope (the consent's list is not a ceiling), cut to the enabled set at use, and is bound by the client's grants, read-only ceilings and target policy; its subject is the operator of the newest live consent, and dies with the consent; every issue is audited with the node (RELAY-14 to RELAY-16) |
+| T60 | Another local user on an admitted node, such as a test runner, using the node's identity          | With caller tokens in `enforce`, a node bound by its first mint is served only with the token, compared by hash in constant time, before any route or the vault and on `/mcp/token` too; a second mint is `409`; an unreadable store refuses every node; the token is returned once, `no-store`, and audited only as a hash prefix (RELAY-22, RELAY-23). Residuals below                                                                                                                          |
 
 ### T37 in full: the NTLM primitives
 
@@ -248,3 +249,11 @@ With the credential relay:
 - Traffic between nodes is encrypted by WireGuard, including through a DERP relay; the HTTP inside
   it is not separately encrypted, so anything that can read a node's own loopback or interfaces
   can read its answers.
+- **Caller tokens are trust on first use (T60).** Code that runs on a node before the agent mints
+  wins the node's token; the agent then sees `409` and must stop rather than carry on without
+  one, and the operator resets the binding (`vaultgate relay reset-caller-token`) only once the
+  node is known clean. Code running as the agent's own Unix user can read the agent's copy of the
+  token, and root on the node defeats it outright: the token separates Unix users, nothing finer.
+  A node that never minted is still admitted in every mode, and a binding lapses after
+  `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS`, after which the next mint wins again. A full store
+  leaves new nodes unbound; an unreadable one refuses every node in `enforce` until it is fixed.

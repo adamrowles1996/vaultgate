@@ -4,6 +4,7 @@
  * Items outside the scope carry their own canary, which no relay answer may
  * ever contain (RELAY-4).
  */
+import { DAY_MS, fileCallerTokens, type RelayCallerTokens } from '../auth/relay-caller-tokens.ts';
 import { createRelayApp, type RelayApp } from '../relay/app.ts';
 import { createScope, type RelayScope } from '../relay/scope.ts';
 import { createRelaySync, type RequestSync } from '../relay/sync.ts';
@@ -177,6 +178,10 @@ export interface RelayHarnessOptions {
   RELAY-14: the `/mcp/token` issuer; absent, the route does not exist.
   */
   readonly issueMcpToken?: IssueMcpToken;
+  /**
+  RELAY-22 to RELAY-24: the caller token store; `off` (as deployed today) by default.
+  */
+  readonly callerTokens?: RelayCallerTokens;
 }
 
 export function relayHarness(options: RelayHarnessOptions = {}): RelayHarness {
@@ -199,6 +204,7 @@ export function relayHarness(options: RelayHarnessOptions = {}): RelayHarness {
         },
       }),
     },
+    callerTokens: options.callerTokens ?? fileCallerTokens('off', undefined, { ttlMs: DAY_MS }),
     listen: options.listen ?? LISTEN,
     tags: options.tags ?? ['tag:sandbox'],
     scope: relayScope(),

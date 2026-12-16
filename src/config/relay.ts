@@ -22,6 +22,18 @@ export interface RelayConfig {
   readonly registrationMode?: 'log-only' | 'enforce';
   readonly registrationsFile?: string | undefined;
   /**
+  RELAY-24: per-node caller tokens; `off` (the default) is the relay without them.
+  */
+  readonly callerTokenMode?: 'off' | 'log-only' | 'enforce';
+  /**
+  RELAY-22: the caller token store; the composition default is under the data directory.
+  */
+  readonly callerTokensFile?: string | undefined;
+  /**
+  RELAY-22: days after its mint a node's binding lapses and is pruned.
+  */
+  readonly callerTokenTtlDays?: number;
+  /**
   Where the relay listens; `undefined` means it is off.
   */
   readonly listen: RelayListen | undefined;
@@ -52,6 +64,19 @@ export interface RelayConfig {
 }
 
 export const DEFAULT_TAILSCALE_SOCKET = '/var/run/tailscale/tailscaled.sock';
+
+/**
+RELAY-24: the caller-token modes; `off` keeps the relay exactly as it was.
+*/
+export const CALLER_TOKEN_MODES = ['off', 'log-only', 'enforce'] as const;
+
+/**
+RELAY-22: the caller token store's file name under `VAULTGATE_DATA_DIR` when no path is set.
+*/
+export const CALLER_TOKENS_FILE_NAME = 'relay-caller-tokens.json';
+
+export const DEFAULT_CALLER_TOKEN_TTL_DAYS = 30;
+export const MAX_CALLER_TOKEN_TTL_DAYS = 3650;
 
 const MIN_PORT = 1;
 const MAX_PORT = 65_535;
