@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import {
+  closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -39,6 +41,18 @@ function token(result: MintResult): string {
   return result.token;
 }
 
+/**
+The file's permission bits and contents read through one descriptor, so both describe the same file.
+*/
+function snapshot(path: string): { readonly mode: number; readonly text: string } {
+  const fd = openSync(path, 'r');
+  try {
+    return { mode: fstatSync(fd).mode & 0o777, text: readFileSync(fd, 'utf8') };
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function entry(nodeId: string, mintedAt = NOW): Record<string, unknown> {
   return { nodeId, node: `${nodeId}.example.ts.net`, tokenHash: sha256(nodeId), mintedAt };
 }
@@ -66,7 +80,8 @@ describe('relay caller token store', () => {
     const value = token(minted);
     expect(value).toMatch(TOKEN_SHAPE);
     expect(minted).toStrictEqual({ token: value, tokenId: sha256(value).slice(0, 12) });
-    const text = readFileSync(path, 'utf8');
+    const { mode, text } = snapshot(path);
+    expect(mode).toBe(0o600);
     expect(text).not.toContain(value);
     expect(JSON.parse(text)).toStrictEqual({
       version: 1,
@@ -79,12 +94,11 @@ describe('relay caller token store', () => {
         },
       ],
     });
-    expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(readdirSync(directory)).toStrictEqual(['caller-tokens.json']);
     expect(store.mint('n-agent', 'sandbox-1.example.ts.net', NOW + 1)).toStrictEqual({
       problem: 'already_minted',
     });
-    expect(readFileSync(path, 'utf8')).toBe(text);
+    expect(snapshot(path).text).toBe(text);
   });
 
   it('RELAY-22 lets the first of two concurrent minters win and refuses a held lock', () => {
@@ -193,13 +207,13 @@ describe('relay caller token store', () => {
     expect(resetCallerToken(path, 'n-reset')).toBe('absent');
     expect(store.check('n-reset', undefined, NOW)).toBe('unbound');
     expect(store.check('n-kept', kept, NOW)).toBe('match');
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(snapshot(path).mode).toBe(0o600);
     token(store.mint('n-reset', 'node', NOW));
   });
 
   it('RELAY-24 creates nothing when resetting an absent store and fails without detail', () => {
     expect(resetCallerToken(path, 'n-agent')).toBe('absent');
-    expect(existsSync(path)).toBe(false);
+    expect(readdirSync(directory)).toStrictEqual([]);
     writeFileSync(path, '{"private":"contents"}');
     expect(() => resetCallerToken(path, 'n-agent')).toThrow(FAILURE);
     mkdirSync(`${path}.lock`);
