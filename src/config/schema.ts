@@ -105,21 +105,17 @@ function relayRules(data: BaseEnvironment, context: z.RefinementCtx): void {
   if (data.VAULTGATE_RELAY_LISTEN === undefined) {
     return;
   }
-  if (data.VAULTGATE_RELAY_REGISTRATION_MODE === 'enforce') {
-    if (data.VAULTGATE_RELAY_REGISTRATIONS_FILE === undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['VAULTGATE_RELAY_REGISTRATIONS_FILE'],
-        message: 'is required in enforce mode',
-      });
-    }
-    if (data.VAULTGATE_RELAY_ALL_ITEMS) {
-      context.addIssue({
-        code: 'custom',
-        path: ['VAULTGATE_RELAY_ALL_ITEMS'],
-        message: 'must be false in enforce mode; configure explicit collections or items',
-      });
-    }
+  // RELAY-19, RELAY-22: enforcement needs a registry; a whole-vault global
+  // scope is allowed, because each node must still hold a registration.
+  if (
+    data.VAULTGATE_RELAY_REGISTRATION_MODE === 'enforce' &&
+    data.VAULTGATE_RELAY_REGISTRATIONS_FILE === undefined
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['VAULTGATE_RELAY_REGISTRATIONS_FILE'],
+      message: 'is required in enforce mode',
+    });
   }
   if (data.VAULTGATE_RELAY_TAGS.length === 0) {
     context.addIssue({

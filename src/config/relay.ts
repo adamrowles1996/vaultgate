@@ -160,10 +160,16 @@ export const relayIdsSchema = listSchema(UUID, 'a vault id (a UUID)');
 RELAY-12: the start-up warning a whole-vault scope earns, so nobody turns it on unseen.
 */
 export function relayWarnings(relay: RelayConfig): readonly string[] {
-  return relay.listen !== undefined && relay.allItems
-    ? [
-        'VAULTGATE_RELAY_ALL_ITEMS is true: the credential relay answers every login and secure ' +
-          'note in the vault to every node carrying a listed tag',
-      ]
-    : [];
+  if (relay.listen === undefined || !relay.allItems) {
+    return [];
+  }
+  // RELAY-22: under enforcement only a registered node reaches the vault.
+  const audience =
+    relay.registrationMode === 'log-only'
+      ? 'every node carrying a listed tag'
+      : 'every node holding a full-access registration';
+  return [
+    'VAULTGATE_RELAY_ALL_ITEMS is true: the credential relay answers every login and secure ' +
+      `note in the vault to ${audience}`,
+  ];
 }

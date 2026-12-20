@@ -75,9 +75,12 @@ export async function findInScope(
   term: string,
   registration?: RelayRegistration,
 ): VaultResult<readonly ItemSummary[]> {
+  // RELAY-22: a full-access registration reads the whole global scope; a
+  // scoped one (RELAY-20) reads only its intersection with that scope.
   const isAllowed = (item: ItemSummary): boolean =>
     isInScope(scope, item) &&
     (registration === undefined ||
+      registration.access === 'full' ||
       isInScope(createScope(registration.collections, registration.items), item));
   if (UUID.test(term)) {
     const item = await vault.getItem(term);
