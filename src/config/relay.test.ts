@@ -151,22 +151,35 @@ describe('relay configuration', () => {
     expect(loaded.warnings.filter((warning) => warning.includes('RELAY'))).toStrictEqual([]);
   });
 
-  it('RELAY-19 defaults to enforcement and requires an absolute registration file and explicit scope', () => {
+  it('RELAY-19 defaults to enforcement and requires an absolute registration file', () => {
     const enforced = { ...ENABLED, VAULTGATE_RELAY_REGISTRATION_MODE: 'enforce' };
     expect(issues(enforced)).toContain('VAULTGATE_RELAY_REGISTRATIONS_FILE');
     expect(issues({ ...enforced, VAULTGATE_RELAY_REGISTRATIONS_FILE: 'relative.json' })).toContain(
       'VAULTGATE_RELAY_REGISTRATIONS_FILE',
     );
-    expect(
-      issues({
-        ...enforced,
-        VAULTGATE_RELAY_REGISTRATIONS_FILE: '/trusted/registry.json',
-        VAULTGATE_RELAY_ALL_ITEMS: 'true',
-      }),
-    ).toContain('must be false in enforce mode');
     const loaded = unwrapOk(
       loadConfig({ ...enforced, VAULTGATE_RELAY_REGISTRATIONS_FILE: '/trusted/registry.json' }),
     );
     expect(loaded.config.relay.registrationMode).toBe('enforce');
+  });
+
+  it('RELAY-22 accepts a whole-vault scope under enforcement and warns that registrations reach it', () => {
+    const whole = unwrapOk(
+      loadConfig({
+        ...ENABLED,
+        VAULTGATE_RELAY_COLLECTIONS: '',
+        VAULTGATE_RELAY_ALL_ITEMS: 'true',
+        VAULTGATE_RELAY_REGISTRATION_MODE: 'enforce',
+        VAULTGATE_RELAY_REGISTRATIONS_FILE: '/trusted/registry.json',
+      }),
+    );
+    expect(whole.config.relay).toMatchObject({ registrationMode: 'enforce', allItems: true });
+    expect(whole.warnings).toContainEqual(
+      expect.stringContaining('to every node holding a full-access registration'),
+    );
+    const legacy = unwrapOk(loadConfig({ ...ENABLED, VAULTGATE_RELAY_ALL_ITEMS: 'true' }));
+    expect(legacy.warnings).toContainEqual(
+      expect.stringContaining('to every node carrying a listed tag'),
+    );
   });
 });

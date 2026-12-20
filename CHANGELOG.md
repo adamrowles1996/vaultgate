@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Relay registrations can be `"access": "full"` (RELAY-22): an authenticated node reads the
+  whole global relay scope and its `/mcp/token` carries every registry scope, as log-only
+  admission gives today, capped at the registration's expiry. A full-access record refuses any
+  item, collection or scope list. Scoped registrations are unchanged.
+
+### Changed
+
+- Enforcement mode accepts `VAULTGATE_RELAY_ALL_ITEMS=true`; every node must still hold an
+  unexpired registration, so enforcement can be switched on without narrowing what a registered
+  fleet session reaches. The start-up warning now names who a whole-vault scope reaches.
+
 ## [0.1.0-rc.40] - 2026-12-15
 
 ### Security

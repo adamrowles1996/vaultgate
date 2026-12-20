@@ -174,6 +174,10 @@ export interface RelayHarnessOptions {
   readonly peerAddress?: string | undefined;
   readonly listen?: { readonly host: string; readonly port: number };
   /**
+  The operator's global scope; one collection and one item by default.
+  */
+  readonly scope?: RelayScope;
+  /**
   RELAY-14: the `/mcp/token` issuer; absent, the route does not exist.
   */
   readonly issueMcpToken?: IssueMcpToken;
@@ -201,7 +205,7 @@ export function relayHarness(options: RelayHarnessOptions = {}): RelayHarness {
     },
     listen: options.listen ?? LISTEN,
     tags: options.tags ?? ['tag:sandbox'],
-    scope: relayScope(),
+    scope: options.scope ?? relayScope(),
     whoIs: options.whoIs ?? (() => Promise.resolve(PEER)),
     peerAddress: () => address,
     vault,

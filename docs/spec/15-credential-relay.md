@@ -180,7 +180,7 @@ already gave.
   function the composition layer passes it (RELAY-14); it MUST NOT import `src/bitwarden/`, `src/storage/` or
   another feature, and no feature but the composition layer MAY import it.
 
-## 15.7 Registered fleet nodes (RELAY-19 to RELAY-21)
+## 15.7 Registered fleet nodes (RELAY-19 to RELAY-22)
 
 The following requirements supersede the tag-only and full-scope clauses
 above in enforcement mode. See [registration and rollout](../relay-registrations.md)
@@ -192,12 +192,21 @@ for the trusted publisher contract and the explicit log-only migration.
   Registration is operator supplied; a tag, name, header or client-side
   marker MUST NOT establish it. Explicit log-only mode MUST record what
   enforcement would refuse while preserving legacy admission.
-- **RELAY-20** Enforcement MUST reject whole-vault configuration and
-  intersect global item/collection scope with the registration on every
-  read route. Tailnet-control names MUST be excluded in both modes.
-- **RELAY-21** Registered MCP tokens MUST be bounded by registration scope,
-  live consent and registration expiry. Item-unrestricted MCP vault scopes
-  MUST NOT be issued to registered nodes. No refresh token is issued.
+- **RELAY-20** Enforcement MUST intersect the global item/collection scope
+  with a scoped registration's items and collections on every read route.
+  Tailnet-control names MUST be excluded in both modes.
+- **RELAY-21** A scoped registration's MCP tokens MUST be bounded by its
+  `mcpScopes`, live consent and registration expiry. Item-unrestricted MCP
+  vault scopes MUST NOT be issued to a scoped registration. No refresh token
+  is issued.
+- **RELAY-22** A registration MAY instead be `"access": "full"`, carrying no
+  item, collection or scope list. It MUST read the whole global scope on
+  every read route (still excluding tailnet-control names), and its
+  `/mcp/token` MUST carry every registry scope, as an unregistered caller's
+  token does in log-only mode, under live consent and capped at the
+  registration's expiry. A full-access record MUST be refused if it carries
+  any list. Enforcement MUST accept a whole-vault global scope
+  (`VAULTGATE_RELAY_ALL_ITEMS`): admission still needs a registration.
 
 ## 15.8 Non-goals
 
