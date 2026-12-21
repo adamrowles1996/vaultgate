@@ -1,0 +1,40 @@
+# Proposed release-only component. install.sh does NOT install or enable it.
+[Unit]
+Description=Publish validated relay audit snapshot
+
+[Service]
+Type=oneshot
+User=root
+Group=vaultgate
+ExecStart=/usr/local/bin/node /opt/vaultgate/current/deploy/systemd/relay-registration-publish.mjs
+WorkingDirectory=/
+UMask=0077
+TimeoutStartSec=15s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadOnlyPaths=/var/lib/relay-registrar-stage
+ReadWritePaths=/var/lib/relay-registrar-public
+InaccessiblePaths=-/etc/vaultgate -/var/lib/vaultgate -/etc/relay-registrar -/var/lib/relay-registrar
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallFilter=@system-service
+SystemCallFilter=~@network-io
+SystemCallArchitectures=native
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UnsetEnvironment=NODE_OPTIONS NODE_PATH LD_PRELOAD LD_LIBRARY_PATH
