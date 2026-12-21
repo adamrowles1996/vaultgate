@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Upgrade the code sidecar to Semble 0.9.2 and vicinity 0.5.0, removing the temporary
+  meteorjson shim and the orjson dependency exclusion. Boot and install checks still reject
+  the unpatched distribution; dependency auditing remains unsuppressed.
+
+### Changed
+
+- Code search uses Semble's learned sparse retrieval with a pinned, digest-verified offline
+  sparse model beside the existing dense model. Older variants rebuild from their retained
+  snapshots; ranking may change with the new engine.
+
 ## [0.1.0-rc.41] - 2026-12-20
 
 ### Added

@@ -1,0 +1,22 @@
+{
+  "model": "minishlab/shimmer",
+  "revision": "5340bba846fb05cd1f1b8f027f2659f5fdbf2f06",
+  "url": "https://huggingface.co/{model}/resolve/{revision}/{path}",
+  "files": [
+    {
+      "path": "config.json",
+      "size": 311,
+      "sha256": "ff7597de95369a44db1ee5e58c77528da375bbf0de27595892f4f8658f49d040"
+    },
+    {
+      "path": "model.safetensors",
+      "size": 850656,
+      "sha256": "19c678d93f5680294327eb08cd33d25c96c8393344e7097d7833cb039a187f5d"
+    },
+    {
+      "path": "tokenizer.json",
+      "size": 448224,
+      "sha256": "dbe21f216e39951df09e272ebf6627eaea54c9ccc1a3a0ea5c48ba6b6f6c0a35"
+    }
+  ]
+}

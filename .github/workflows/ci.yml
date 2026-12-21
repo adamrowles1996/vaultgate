@@ -149,6 +149,8 @@ jobs:
           key: code-sidecar-model-${{ hashFiles('sidecars/code/src/vaultgate_code/model.json') }}
       - name: Fetch the pinned model (or verify the cached one) by SHA-256
         run: PYTHONPATH=src python3 -m vaultgate_code.fetch_model --dest .model
+      - name: Fetch the pinned sparse model by SHA-256
+        run: PYTHONPATH=src python3 -m vaultgate_code.fetch_model --sparse --dest .model-sparse
       - run: uv run --frozen ruff check src tests
       - run: uv run --frozen ruff format --check src tests
       - run: uv run --frozen mypy

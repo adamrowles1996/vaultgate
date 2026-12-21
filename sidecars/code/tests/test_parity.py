@@ -74,7 +74,19 @@ def ordinary_environment(root: Path) -> dict[str, str]:
         for name, value in os.environ.items()
         if name not in dropped and not name.startswith(prefixes)
     }
-    return kept | {"HOME": str(home), "XDG_CACHE_HOME": str(cache)}
+    model = str(model_sparse_directory())
+    return kept | {
+        "HOME": str(home),
+        "XDG_CACHE_HOME": str(cache),
+        "SEMBLE_SPARSE_MODEL_NAME": model,
+    }
+
+
+def model_sparse_directory() -> Path:
+    """The independently loaded reference uses the same pinned sparse model files."""
+    from conftest import MODEL_DIR  # noqa: PLC0415 - the test suite's configured model directory
+
+    return MODEL_DIR.with_name(MODEL_DIR.name + "-sparse")
 
 
 def cases(trees: dict[str, Path]) -> dict[str, dict[str, Any]]:
