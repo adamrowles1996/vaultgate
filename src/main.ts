@@ -236,6 +236,7 @@ const mintRuntime = startMint({
   dataDir: config.dataDir,
   networkFs: config.sqliteNetworkFs,
   file: config.mintRegistryFile,
+  registrationMode: () => config.relay.registrationMode,
   enabled: config.enableWriteScope,
   writeOrganizations: config.writeOrganizations,
   vault: vault.client,

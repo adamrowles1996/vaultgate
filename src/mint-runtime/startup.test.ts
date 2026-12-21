@@ -68,6 +68,7 @@ function fixture() {
       dataDir: directory,
       networkFs: false,
       enabled: true,
+      registrationMode: (): unknown => 'enforce',
       writeOrganizations: [],
       vault: app.vault,
       actions: app.harness.engine,
@@ -113,6 +114,60 @@ async function configure(test: ReturnType<typeof fixture>, failure: Failure): Pr
 }
 
 describe('RELAY-24 mint startup isolation', () => {
+  it.each(['off', 'report-only', 'log-only', 'unset', 'unreadable'])(
+    'keeps mint unavailable and other services usable when registration is %s',
+    async (mode) => {
+      using test = fixture();
+      writeFileSync(test.file, JSON.stringify({ templates: [] }), { mode: 0o600 });
+      await createHttpTarget(test.app.harness, { name: 'unrelated-api' });
+      const runtime = startMint({
+        ...test.options,
+        registrationMode: () => {
+          if (mode === 'unreadable') throw new Error(CANARY);
+          return mode === 'unset' ? undefined : mode;
+        },
+      });
+      expect(runtime.mint).toBe('unavailable');
+      expect(existsSync(join(test.directory, 'mint-journal.sqlite'))).toBe(false);
+      expect(test.audit.events).toStrictEqual([
+        {
+          category: 'relay',
+          action: 'relay.mint_unavailable',
+          outcome: 'failure',
+          details: { reason: 'mint_registration_not_enforced' },
+        },
+      ]);
+      expect(test.captured.lines()).toMatchObject([
+        { level: 50, reason: 'mint_registration_not_enforced' },
+      ]);
+      expect(test.captured.lines()).toHaveLength(1);
+      expect(
+        JSON.stringify(test.audit.events) + JSON.stringify(test.captured.lines()),
+      ).not.toContain(CANARY);
+      const rpc = {
+        token: test.app.issue(['vault:read', 'actions:http']),
+        protocolVersion: MODERN_PROTOCOL_VERSION,
+      } as const;
+      expect(await listToolNames(test.app.app, rpc)).toContain('search_items');
+      const targets = await callTool(test.app.app, 'actions_list_targets', {}, rpc);
+      expect(targets.status).toBe(200);
+      expect(targets.isError).toBe(false);
+      expect(targets.text).toContain('unrelated-api');
+      const relay = relayHarness({ mint: runtime.mint });
+      const headers = { host: RELAY_HOST };
+      const read = await relay.app.request(`/object/item/${RELAY_ID.database}`, { headers });
+      expect(read.status).toBe(200);
+      for (const path of ['/mint', '/mint/key', '/mint/status/template/request', '/mint/unknown']) {
+        const response = await relay.app.request(path, { headers });
+        expect(response.status).toBe(503);
+        expect(await response.json()).toStrictEqual({ code: 'mint_unavailable' });
+        expect(response.headers.get('cache-control')).toBe('no-store');
+      }
+      expect(test.audit.events).toHaveLength(1);
+      runtime.close();
+    },
+  );
+
   it.each(failures)('keeps MCP, actions and the relay usable after %s', async (failure) => {
     using test = fixture();
     await configure(test, failure);
@@ -177,11 +232,22 @@ describe('RELAY-24 mint startup isolation', () => {
     runtime.close();
   });
 
-  it('leaves mint absent without a registry and closes a successful runtime', () => {
+  it('leaves mint absent without a registry and enables mint only with enforce', async () => {
     using test = fixture();
-    const absent = startMint({ ...test.options, file: undefined });
+    const registrationMode = vi.fn<() => unknown>();
+    const absent = startMint({
+      ...test.options,
+      file: undefined,
+      registrationMode,
+    });
+    expect(registrationMode).not.toHaveBeenCalled();
     expect(absent.mint).toBeUndefined();
     expect(existsSync(join(test.directory, 'mint-journal.sqlite'))).toBe(false);
+    const relay = relayHarness({ mint: absent.mint });
+    for (const path of ['/mint', '/mint/key']) {
+      const response = await relay.app.request(path, { headers: { host: RELAY_HOST } });
+      expect(response.status).toBe(404);
+    }
     absent.close();
     writeFileSync(test.file, JSON.stringify({ templates: [] }), { mode: 0o600 });
     const enabled = startMint(test.options);

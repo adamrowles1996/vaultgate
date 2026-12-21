@@ -7,6 +7,8 @@ import type { RelayMint } from '../relay/types.ts';
 
 type StartupOptions = Omit<RegisteredMintOptions, 'database' | 'observability'> &
   MintDatabaseOptions & {
+    // Read inside the isolation boundary; an unreadable mode must disable only mint.
+    readonly registrationMode: () => unknown;
     readonly observability: NonNullable<RegisteredMintOptions['observability']>;
   };
 
@@ -18,6 +20,7 @@ export function startMint(options: StartupOptions): {
   readonly close: () => void;
 } {
   let database: ReturnType<typeof openMintDatabase> | undefined;
+  let reason = 'mint_registration_not_enforced';
   try {
     if (options.file === undefined) {
       return {
@@ -29,6 +32,10 @@ export function startMint(options: StartupOptions): {
         },
       };
     }
+    if (options.registrationMode() !== 'enforce') {
+      throw new Error('Mint requires enforced relay registration.');
+    }
+    reason = 'mint_initialization_failed';
     database = openMintDatabase(options);
     const mint = createRegisteredMint({ ...options, database });
     const opened = database;
@@ -45,10 +52,10 @@ export function startMint(options: StartupOptions): {
       category: 'relay',
       action: 'relay.mint_unavailable',
       outcome: 'failure',
-      details: { reason: 'mint_initialization_failed' },
+      details: { reason },
     });
     options.observability.logger.error(
-      { reason: 'mint_initialization_failed' },
+      { reason },
       'mint disabled; other services remain available',
     );
     return {

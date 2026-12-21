@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,6 +14,7 @@ import type * as StorageModule from './storage/index.ts';
 
 const startup = vi.hoisted(() => ({
   directory: '',
+  registrationMode: 'enforce',
   closeStore: (): void => {
     /*
     Replaced when the core store opens.
@@ -49,6 +50,7 @@ vi.mock('./config/index.ts', async (load) => {
         VAULTGATE_RELAY_LISTEN: RELAY_HOST,
         VAULTGATE_RELAY_TAGS: 'tag:sandbox',
         VAULTGATE_RELAY_REGISTRATIONS_FILE: join(startup.directory, 'registrations.json'),
+        VAULTGATE_RELAY_REGISTRATION_MODE: startup.registrationMode,
         VAULTGATE_RELAY_ALL_ITEMS: 'true',
       }),
   };
@@ -87,34 +89,49 @@ vi.mock('./relay/index.ts', async () => {
 });
 
 describe('main startup wiring', () => {
-  it('reaches both listeners and installs a refused mint after a real registry failure', async () => {
-    startup.directory = mkdtempSync(join(tmpdir(), 'vaultgate-main-'));
-    const signals = vi.spyOn(process, 'once').mockReturnValue(process);
-    try {
-      await import('./main.ts');
-      expect(startup.serve).toHaveBeenCalledOnce();
-      expect(startup.listener).toHaveBeenCalledOnce();
-      expect(startup.adaptor).toHaveBeenCalledOnce();
-      const relay = startup.adaptor.mock.calls[0]?.[0];
-      const refused = await relay?.fetch(
-        new Request(`http://${RELAY_HOST}/mint/key`, {
-          headers: { host: RELAY_HOST },
-        }),
+  it.each(['registry failure', 'log-only registration'])(
+    'reaches both listeners and installs a refused mint after %s',
+    async (failure) => {
+      vi.resetModules();
+      startup.serve.mockClear();
+      startup.listener.mockClear();
+      startup.adaptor.mockClear();
+      startup.directory = mkdtempSync(join(tmpdir(), 'vaultgate-main-'));
+      startup.registrationMode = failure === 'registry failure' ? 'enforce' : 'log-only';
+      writeFileSync(
+        join(startup.directory, 'missing-registry.json'),
+        failure === 'registry failure' ? '{' : JSON.stringify({ templates: [] }),
+        { mode: 0o600 },
       );
-      expect(refused?.status).toBe(503);
-      expect(await refused?.json()).toStrictEqual({ code: 'mint_unavailable' });
-      const server = startup.serve.mock.calls[0]?.[0];
-      const mcp = await server?.fetch(
-        new Request('https://vault.example.com/mcp', {
-          method: 'POST',
-        }),
-      );
-      expect(mcp?.status).toBe(401);
-      expect(signals).toHaveBeenCalledWith('SIGTERM', expect.any(Function));
-    } finally {
-      signals.mockRestore();
-      startup.closeStore();
-      rmSync(startup.directory, { recursive: true, force: true });
-    }
-  });
+      const signals = vi.spyOn(process, 'once').mockReturnValue(process);
+      try {
+        await import('./main.ts');
+        expect(startup.serve).toHaveBeenCalledOnce();
+        expect(startup.listener).toHaveBeenCalledOnce();
+        expect(startup.adaptor).toHaveBeenCalledOnce();
+        const relay = startup.adaptor.mock.calls[0]?.[0];
+        const refused = await relay?.fetch(
+          new Request(`http://${RELAY_HOST}/mint/key`, {
+            headers: { host: RELAY_HOST },
+          }),
+        );
+        expect(refused?.status).toBe(503);
+        expect(await refused?.json()).toStrictEqual({ code: 'mint_unavailable' });
+        const server = startup.serve.mock.calls[0]?.[0];
+        const mcp = await server?.fetch(
+          new Request('https://vault.example.com/mcp', {
+            method: 'POST',
+          }),
+        );
+        expect(mcp?.status).toBe(401);
+        expect(signals).toHaveBeenCalledWith('SIGTERM', expect.any(Function));
+      } finally {
+        signals.mockRestore();
+        startup.closeStore();
+        rmSync(startup.directory, { recursive: true, force: true });
+      }
+    },
+    // Importing the complete service twice needs headroom during the parallel unit suite.
+    15_000,
+  );
 });

@@ -215,8 +215,10 @@ The optional mint registry extends this listener with a separately granted write
 surface. Existing relay read scope never authorises a write.
 
 - **RELAY-24** Without `VAULTGATE_MINT_REGISTRY_FILE`, mint routes MUST be absent.
-  With it, the deployment write switch MUST be enabled. Admission checks still
-  run first; a mint caller MUST have a Tailscale stable node ID and an explicit
+  With it, the deployment write switch MUST be enabled and relay registration
+  mode MUST be `enforce`. Any other or unreadable mode MUST leave mint unavailable
+  with a fixed 503 and secret-free audit reason, without stopping other services.
+  Admission checks still run first; a mint caller MUST have a Tailscale stable node ID and an explicit
   grant for the exact operator template. A reusable DNS name is insufficient.
 - **RELAY-25** The registry MUST contain fixed sink coordinates and field names;
   a request MAY contain only a template, idempotency key and generate or sealed
