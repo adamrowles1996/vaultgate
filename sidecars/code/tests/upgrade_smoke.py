@@ -1,3 +1,4 @@
+# cspell:ignore getrusage RUSAGE
 """Index a real git archive, search/read it, then reload it within the default budget.
 
 Run from sidecars/code with PYTHONPATH=src:tests:
