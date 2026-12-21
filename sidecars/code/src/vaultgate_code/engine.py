@@ -1,12 +1,13 @@
 """`semble`, used as a library: the pinned model, variant builds and loads, result rendering.
 
-`semble` 0.6.1 has no switch for its per-user index cache or its token-savings statistics file,
+`semble` 0.9.2 has no switch for its per-user index cache or its token-savings statistics file,
 it reloads the model from the path an index was saved with, and it chunks by lines, silently,
-whenever a bundled tree-sitter grammar fails to load. Five of its module globals are therefore
+whenever a bundled tree-sitter grammar fails to load. Its module globals are therefore
 replaced, here and nowhere else: its cache lookup and incremental reuse find nothing, its
 statistics writer does nothing, every model load returns the one model this process verified at
-start-up, and its parser lookup raises when a bundled grammar cannot be loaded (a language with
-no bundled grammar is still chunked by lines, as `semble` does). `semble`'s MCP server module
+start-up, sparse loads use the verified sibling model, and its parser lookup raises when a
+bundled grammar cannot be loaded (a language with no bundled grammar is still chunked by lines,
+as `semble` does). `semble`'s MCP server module
 and `SembleIndex.from_git` are never used. The package's `__init__` has already fixed the
 environment `semble` reads when it is imported; `vaultgate_code.grammars` points
 `semble-grammars` at the verified grammars directory.
@@ -15,32 +16,35 @@ environment `semble` reads when it is imported; `vaultgate_code.grammars` points
 from __future__ import annotations
 
 import functools
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import meteorjson
 import semble
 import semble.chunking.core as semble_chunking
 import semble.index.index as semble_index
+import semble.index.sparse_index as semble_sparse
 import semble_grammars
 from model2vec import StaticModel
+from model2vec.sparse import SparseStaticModel
 from semble import ContentType, SearchResult, SembleIndex
 from semble.index.types import CACHE_FORMAT_VERSION
 from semble.utils import format_results
 
-from vaultgate_code import grammars
+from vaultgate_code import fetch_model, grammars
 
 if TYPE_CHECKING:
     from tree_sitter import Parser
 
-SEMBLE_VERSION = "0.6.1"
+SEMBLE_VERSION = "0.9.2"
 NOTHING_TO_INDEX = "No supported files found"
 # The sidecar's own version of how it builds a variant, recorded with each one: bump it whenever
 # that changes. 2: chunked by tree-sitter with the verified grammars. Variants of earlier
 # releases record none: they were chunked by lines, so they count as absent and are rebuilt.
-INDEX_FORMAT = 2
+# 3: pinned sparse retrieval. Bump again if the sparse manifest changes.
+INDEX_FORMAT = 3
 # Start-up refuses to serve unless semble's parser lookup finds a parser for each of these.
 CHECKED_LANGUAGES = ("python", "typescript", "markdown")
 
@@ -52,6 +56,7 @@ class GrammarUnavailable(RuntimeError):  # noqa: N818 - the class name is what a
 @dataclass
 class _Model:
     model: StaticModel | None = None
+    sparse: SparseStaticModel | None = None
     directory: str = ""
 
 
@@ -66,6 +71,11 @@ def check_semble(version: str = semble.__version__) -> None:
 
 def use_model(directory: str) -> None:
     """Load the model from a verified local directory; every later load returns it."""
+    sparse_dir = Path(directory).with_name(Path(directory).name + "-sparse")
+    fetch_model.verify_dir(sparse_dir, fetch_model.load_manifest("sparse-model.json"))
+    _MODEL.sparse = SparseStaticModel.from_pretrained(
+        str(sparse_dir), force_download=False, norm_coefficient=1.0
+    )
     _MODEL.model = StaticModel.from_pretrained(directory, force_download=False)
     _MODEL.directory = directory
 
@@ -76,6 +86,19 @@ def pinned_model(model_path: str | None = None) -> tuple[StaticModel, str]:
     if _MODEL.model is None:
         raise RuntimeError("the model is not loaded")
     return _MODEL.model, _MODEL.directory
+
+
+def pinned_sparse_model() -> SparseStaticModel:
+    """Use only the sparse model verified beside the dense model, never a Hub name."""
+    if _MODEL.sparse is None:
+        raise RuntimeError("the sparse model is not loaded")
+    return _MODEL.sparse
+
+
+def sparse_model_identity() -> str:
+    """Persist a stable model identity, independent of an installation's host paths."""
+    manifest = fetch_model.load_manifest("sparse-model.json")
+    return f"{manifest.model}@{manifest.revision}"
 
 
 def no_cached_index(path: str, model_path: str | None, content: Sequence[ContentType]) -> None:
@@ -121,6 +144,8 @@ semble_index.load_model = pinned_model  # type: ignore[attr-defined]
 semble_index.get_validated_cache = no_cached_index  # type: ignore[attr-defined]
 semble_index.load_previous_for_incremental = no_cached_index  # type: ignore[attr-defined]
 semble_index.save_search_stats = no_statistics  # type: ignore[attr-defined]
+semble_index.resolve_sparse_model_name = sparse_model_identity  # type: ignore[attr-defined]
+semble_sparse.load_sparse_model = pinned_sparse_model
 semble_chunking._cached_get_parser = strict_parser  # noqa: SLF001
 
 
@@ -151,10 +176,10 @@ def build_variant(tree: str, out: str, content: Sequence[str]) -> tuple[int, int
 
 def _scrub_metadata(path: Path) -> None:
     """Drop the host paths `save()` records: the tree it read and the model directory."""
-    metadata = meteorjson.loads(path.read_bytes())
+    metadata = json.loads(path.read_bytes())
     metadata["root_path"] = None
     metadata["model_path"] = "pinned"
-    path.write_bytes(meteorjson.dumps(metadata))
+    path.write_text(json.dumps(metadata), encoding="utf-8")
 
 
 def load_variant(directory: str) -> SembleIndex:

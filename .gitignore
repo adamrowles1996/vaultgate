@@ -29,6 +29,7 @@ release/
 # The code sidecar's virtual environment, model download and test output
 sidecars/code/.venv/
 sidecars/code/.model/
+sidecars/code/.model-sparse/
 sidecars/code/.coverage*
 sidecars/code/htmlcov/
 sidecars/code/.pytest_cache/
