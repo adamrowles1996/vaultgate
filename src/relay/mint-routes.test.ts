@@ -28,16 +28,18 @@ function harness(mint = issuer()) {
   };
 }
 
+function registrations(expiresAt: number) {
+  return fileRegistrations('enforce', '/trusted/registrations.json', () =>
+    JSON.stringify({
+      version: 1,
+      registrations: [{ nodeId: 'nTest', sessionId: 'mint-test', expiresAt, access: 'full' }],
+    }),
+  );
+}
+
 describe('RELAY-24 one-shot mint relay routes', () => {
   it('keeps enforced registration admission ahead of mint template authorization', async () => {
     const mint = issuer();
-    const registrations = (expiresAt: number) =>
-      fileRegistrations('enforce', '/trusted/registrations.json', () =>
-        JSON.stringify({
-          version: 1,
-          registrations: [{ nodeId: 'nTest', sessionId: 'mint-test', expiresAt, access: 'full' }],
-        }),
-      );
     for (const [nodeId, expiresAt, expected] of [
       ['nTest', Number.MAX_SAFE_INTEGER, 200],
       ['nOther', Number.MAX_SAFE_INTEGER, 403],

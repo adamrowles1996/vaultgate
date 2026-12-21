@@ -26,22 +26,11 @@ import {
 import { findInScope, type RelayScope, resolveOne } from './scope.ts';
 
 import type { RelaySync } from './sync.ts';
+import type { Caller } from './types.ts';
 import type { AuditDetails, AuditOutcome, AuditSink } from '../audit/event.ts';
-import type { RelayRegistration } from '../auth/relay-registration.ts';
 import type { ItemSummary, VaultClient, VaultError, VaultResult } from '../vault/client.ts';
 
-export interface Caller {
-  /**
-  RELAY-19: present only after a trusted registration has been checked.
-  */
-  readonly registration?: RelayRegistration;
-  /**
-  The node's MagicDNS name (RELAY-3).
-  */
-  readonly node: string;
-  readonly stableId?: string | undefined;
-  readonly ip: string;
-}
+export type { Caller } from './types.ts';
 
 export interface HandlerDependencies {
   readonly vault: VaultClient;

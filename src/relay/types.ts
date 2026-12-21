@@ -1,5 +1,18 @@
-import type { Caller } from './handlers.ts';
+import type { RelayRegistration } from '../auth/relay-registration.ts';
 import type { Hono } from 'hono';
+
+export interface Caller {
+  /**
+  RELAY-19: present only after a trusted registration has been checked.
+  */
+  readonly registration?: RelayRegistration;
+  /**
+  The node's MagicDNS name (RELAY-3).
+  */
+  readonly node: string;
+  readonly stableId?: string | undefined;
+  readonly ip: string;
+}
 
 export interface RelayEnvironment {
   readonly Variables: { caller: Caller; mintCaller: string };
