@@ -18,6 +18,7 @@ const ENABLED = {
   VAULTGATE_RELAY_LISTEN: '100.64.0.10:8087',
   VAULTGATE_RELAY_TAGS: 'tag:Sandbox, tag:ci,tag:sandbox',
   VAULTGATE_RELAY_COLLECTIONS: COLLECTION,
+  VAULTGATE_RELAY_REGISTRATION_MODE: 'log-only',
 };
 
 function issues(environment: Record<string, string>): string {
@@ -50,6 +51,8 @@ describe('relay configuration', () => {
   it('RELAY-1 leaves the relay off unless a listen address is set', () => {
     const { config } = unwrapOk(loadConfig(REQUIRED));
     expect(config.relay).toStrictEqual({
+      registrationMode: 'enforce',
+      registrationsFile: undefined,
       listen: undefined,
       tags: [],
       collections: [],
@@ -69,6 +72,8 @@ describe('relay configuration', () => {
       }),
     );
     expect(config.relay).toStrictEqual({
+      registrationMode: 'log-only',
+      registrationsFile: undefined,
       listen: { host: '100.64.0.10', port: 8087 },
       tags: ['tag:sandbox', 'tag:ci'],
       collections: [COLLECTION.toLowerCase()],
@@ -132,6 +137,7 @@ describe('relay configuration', () => {
         VAULTGATE_RELAY_LISTEN: '100.64.0.10:8087',
         VAULTGATE_RELAY_TAGS: 'tag:sandbox',
         VAULTGATE_RELAY_ALL_ITEMS: 'true',
+        VAULTGATE_RELAY_REGISTRATION_MODE: 'log-only',
       }),
     );
     expect(loaded.config.relay.allItems).toBe(true);
@@ -143,5 +149,37 @@ describe('relay configuration', () => {
   it('RELAY-12 says nothing about a whole-vault scope while the relay is off', () => {
     const loaded = unwrapOk(loadConfig({ ...REQUIRED, VAULTGATE_RELAY_ALL_ITEMS: 'true' }));
     expect(loaded.warnings.filter((warning) => warning.includes('RELAY'))).toStrictEqual([]);
+  });
+
+  it('RELAY-19 defaults to enforcement and requires an absolute registration file', () => {
+    const enforced = { ...ENABLED, VAULTGATE_RELAY_REGISTRATION_MODE: 'enforce' };
+    expect(issues(enforced)).toContain('VAULTGATE_RELAY_REGISTRATIONS_FILE');
+    expect(issues({ ...enforced, VAULTGATE_RELAY_REGISTRATIONS_FILE: 'relative.json' })).toContain(
+      'VAULTGATE_RELAY_REGISTRATIONS_FILE',
+    );
+    const loaded = unwrapOk(
+      loadConfig({ ...enforced, VAULTGATE_RELAY_REGISTRATIONS_FILE: '/trusted/registry.json' }),
+    );
+    expect(loaded.config.relay.registrationMode).toBe('enforce');
+  });
+
+  it('RELAY-22 accepts a whole-vault scope under enforcement and warns that registrations reach it', () => {
+    const whole = unwrapOk(
+      loadConfig({
+        ...ENABLED,
+        VAULTGATE_RELAY_COLLECTIONS: '',
+        VAULTGATE_RELAY_ALL_ITEMS: 'true',
+        VAULTGATE_RELAY_REGISTRATION_MODE: 'enforce',
+        VAULTGATE_RELAY_REGISTRATIONS_FILE: '/trusted/registry.json',
+      }),
+    );
+    expect(whole.config.relay).toMatchObject({ registrationMode: 'enforce', allItems: true });
+    expect(whole.warnings).toContainEqual(
+      expect.stringContaining('to every node holding a full-access registration'),
+    );
+    const legacy = unwrapOk(loadConfig({ ...ENABLED, VAULTGATE_RELAY_ALL_ITEMS: 'true' }));
+    expect(legacy.warnings).toContainEqual(
+      expect.stringContaining('to every node carrying a listed tag'),
+    );
   });
 });

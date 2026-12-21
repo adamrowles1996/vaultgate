@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { fileRegistrations } from '../auth/relay-registration.ts';
 import { PEER, RELAY_HOST, relayHarness } from '../test-support/relay-fixtures.ts';
 
 import type { MintEngine, MintStatus } from '../mint/types.ts';
@@ -22,18 +23,46 @@ function issuer(): MintEngine {
 }
 function harness(mint = issuer()) {
   return {
-    ...relayHarness({ mint, whoIs: () => Promise.resolve({ ...PEER, stableId: 'nTest' }) }),
+    ...relayHarness({ mint, whoIs: () => Promise.resolve({ ...PEER, nodeId: 'nTest' }) }),
     mint,
   };
 }
 
-describe('RELAY-18 one-shot mint relay routes', () => {
+describe('RELAY-24 one-shot mint relay routes', () => {
+  it('keeps enforced registration admission ahead of mint template authorization', async () => {
+    const mint = issuer();
+    const registrations = (expiresAt: number) =>
+      fileRegistrations('enforce', '/trusted/registrations.json', () =>
+        JSON.stringify({
+          version: 1,
+          registrations: [{ nodeId: 'nTest', sessionId: 'mint-test', expiresAt, access: 'full' }],
+        }),
+      );
+    for (const [nodeId, expiresAt, expected] of [
+      ['nTest', Number.MAX_SAFE_INTEGER, 200],
+      ['nOther', Number.MAX_SAFE_INTEGER, 403],
+      ['nTest', 1, 403],
+    ] as const) {
+      const h = relayHarness({
+        mint,
+        registrations: registrations(expiresAt),
+        whoIs: () => Promise.resolve({ ...PEER, nodeId }),
+      });
+      const response = await h.app.request('/mint/key', { headers: { host: RELAY_HOST } });
+      expect(response.status).toBe(expected);
+    }
+    expect(mint.key).toHaveBeenCalledExactlyOnceWith('nTest');
+  });
+
   it('is absent without the operator registry and refuses a peer without stable identity', async () => {
     const disabled = relayHarness();
     const missing = await disabled.app.request('/mint/key', { headers: { host: RELAY_HOST } });
     expect(missing.status).toBe(404);
     const mint = issuer();
-    const unnamed = relayHarness({ mint });
+    const unnamed = relayHarness({
+      mint,
+      whoIs: () => Promise.resolve({ ...PEER, nodeId: undefined }),
+    });
     for (const [path, method] of [
       ['/mint/key', 'GET'],
       ['/mint', 'POST'],

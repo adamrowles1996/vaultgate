@@ -51,7 +51,7 @@ describe('relay /mcp/token', () => {
     const response = await post(harness);
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({ success: true, data: TOKEN });
-    expect(callers).toStrictEqual([{ node: PEER.node, ip: PEER_ADDRESS }]);
+    expect(callers).toStrictEqual([{ node: PEER.node, ip: PEER_ADDRESS, stableId: PEER.nodeId }]);
     const get = await harness.app.request('/mcp/token', { headers: { host: RELAY_HOST } });
     expect(get.status).toBe(404);
     expect(callers).toHaveLength(1);

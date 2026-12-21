@@ -94,6 +94,8 @@ const baseEnvironmentSchema = z.object({
   VAULTGATE_RELAY_MCP_CLIENT: relayMcpClientSchema,
   // Exact operator-owned one-shot templates; absence leaves mint routes disabled.
   VAULTGATE_MINT_REGISTRY_FILE: z.string().startsWith('/').optional(),
+  VAULTGATE_RELAY_REGISTRATION_MODE: z.enum(['log-only', 'enforce']).default('enforce'),
+  VAULTGATE_RELAY_REGISTRATIONS_FILE: z.string().startsWith('/').optional(),
 });
 
 type BaseEnvironment = z.output<typeof baseEnvironmentSchema>;
@@ -104,6 +106,18 @@ RELAY-1: a relay with a listen address needs a tag to admit and something to ans
 function relayRules(data: BaseEnvironment, context: z.RefinementCtx): void {
   if (data.VAULTGATE_RELAY_LISTEN === undefined) {
     return;
+  }
+  // RELAY-19, RELAY-22: enforcement needs a registry; a whole-vault global
+  // scope is allowed, because each node must still hold a registration.
+  if (
+    data.VAULTGATE_RELAY_REGISTRATION_MODE === 'enforce' &&
+    data.VAULTGATE_RELAY_REGISTRATIONS_FILE === undefined
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['VAULTGATE_RELAY_REGISTRATIONS_FILE'],
+      message: 'is required in enforce mode',
+    });
   }
   if (data.VAULTGATE_RELAY_TAGS.length === 0) {
     context.addIssue({

@@ -47,6 +47,11 @@ write. The vault collection must belong to the declared organisation and that
 organisation must be in `VAULTGATE_WRITE_ORGANIZATIONS`. Fields are password,
 notes, or an exact hidden-field name. All fields are written in the create.
 
+The relay's [node registration policy](../relay-registrations.md) runs before
+mint authorization. In enforcement mode the node must also have an unexpired
+relay registration. That registration does not grant a mint template: the
+template's caller list remains required in both enforcement and log-only modes.
+
 Windmill uses the existing pinned HTTP connector under the dedicated registered
 client's live target grant. Register that target through the operator console
 and run its check before saving. Grant only the fixed variable paths needed by

@@ -38,7 +38,7 @@ async function wrapper() {
 }
 
 describe('internal mint HTTP', () => {
-  it('RELAY-22 binds the configured client and sensitive flag and delivers the raw result only in process', async () => {
+  it('RELAY-28 binds the configured client and sensitive flag and delivers the raw result only in process', async () => {
     const { http, call, id, revision } = await wrapper();
     call.mockResolvedValueOnce({ kind: 'ok', result: response });
     expect(await http(target, operation)).toStrictEqual({

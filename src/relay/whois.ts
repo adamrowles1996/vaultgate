@@ -13,13 +13,13 @@ import type { LocalHttp } from '../net/local-http.ts';
 
 export interface TailnetPeer {
   /**
+  RELAY-19: StableID from the daemon, never a hostname or supplied header.
+  */
+  readonly nodeId?: string | undefined;
+  /**
   The node's MagicDNS name without the trailing dot; it carries the machine name.
   */
   readonly node: string;
-  /**
-  Stable node identity for separately granted writes; DNS names are reusable.
-  */
-  readonly stableId?: string | undefined;
   /**
   The node's tags, lower-cased; empty for a node a user owns.
   */
@@ -50,10 +50,7 @@ const MAX_WHOIS_BYTES = 256 * 1024;
 
 const nodeSchema = z.object({
   Name: z.string().min(1),
-  StableID: z
-    .string()
-    .regex(/^[A-Z0-9-]{1,253}$/i)
-    .optional(),
+  StableID: z.string().min(1).optional(),
   Tags: z.array(z.string()).nullish(),
   Addresses: z.array(z.string()).min(1),
   AllowedIPs: z.array(z.string()).nullish(),
@@ -77,12 +74,12 @@ function parsePeer(body: Buffer): TailnetPeer | undefined {
   if (!parsed.success) {
     return undefined;
   }
-  const { Name, StableID, Tags, Addresses, AllowedIPs, PrimaryRoutes } = parsed.data.Node;
+  const { StableID, Name, Tags, Addresses, AllowedIPs, PrimaryRoutes } = parsed.data.Node;
   const own = new Set(Addresses.map((prefix) => prefix.toLowerCase()));
   const isRoutingOthers = (AllowedIPs ?? []).some((prefix) => !own.has(prefix.toLowerCase()));
   return {
+    ...(StableID !== undefined && { nodeId: StableID }),
     node: Name.replace(/\.$/, ''),
-    ...(StableID !== undefined && { stableId: StableID }),
     tags: (Tags ?? []).map((tag) => tag.toLowerCase()),
     addresses: Addresses.map((prefix) => withoutLength(prefix)),
     routes: isRoutingOthers || (PrimaryRoutes ?? []).length > 0,

@@ -88,6 +88,8 @@ the threat model (T51 to T58) states what they do not cover.
   | `GET /list/object/items?search=<term>`                        | `{"object":"list","data":[<item>…]}` (RELAY-6)                                  |
   | `GET /object/item/<id or term>`                               | `<item>` (RELAY-7)                                                              |
   | `GET /object/{username,password,notes,totp,uri}/<id or term>` | `{"object":"string","data":<value>}`; the empty string when the item holds none |
+  | `GET /metadata/list/object/items?search=<term>`               | `{"object":"list","data":[<item metadata>…]}` (RELAY-6, RELAY-18)               |
+  | `GET /metadata/object/item/<id or term>`                      | `<item metadata>` (RELAY-18)                                                    |
 
   Any other path or method, `/unlock`, `/lock`, writes, `/generate` and the folder and collection
   lists included, MUST be answered `404` with `{"success":false,"message":"Unknown route."}`.
@@ -105,6 +107,11 @@ the threat model (T51 to T58) states what they do not cover.
   `login` (`uris`, `username`, `password`, `totp`) or `secureNote`, `collectionIds`,
   `revisionDate`. `login.totp` MUST always be `null`: a TOTP seed never leaves vaultgate, and the
   current code is answered on the `totp` route only.
+- **RELAY-18** The `/metadata` routes MUST answer as the item and list routes do (RELAY-4,
+  RELAY-6, RELAY-7), from the item's summary alone and without reading any secret: `notes`,
+  `login.password` and every hidden field's `value` MUST be `null` whether or not the item holds
+  one. They serve a client that compares views of the vault, such as a drift monitor, without
+  handing it the secrets it does not need.
 - **RELAY-13** `POST /sync` MUST ask for the operator's own sync (VAULT-19), which joins a sync
   already running, and MUST answer only once that sync has finished: `Syncing complete.` when it
   succeeded, otherwise as RELAY-10 (`503` while the vault is unavailable, `500` for any other
@@ -155,10 +162,10 @@ already gave.
 ## 15.6 Audit, limits and failures
 
 - **RELAY-8** Every request MUST be audited in category `relay`: `relay.denied` for every refusal
-  of 15.3 with its reason, and `relay.status`, `relay.sync`, `relay.list`, `relay.item` or
-  `relay.secret` for every routed request, each with the caller's node name and address, and
-  for item reads the item id and, for scalars, the field. The list route records one event per
-  item it answers. A lookup that finds nothing or several items records the term. No event MAY
+  of 15.3 with its reason, and `relay.status`, `relay.sync`, `relay.list`, `relay.item`,
+  `relay.list_metadata`, `relay.item_metadata` or `relay.secret` for every routed request, each
+  with the caller's node name and address, and for item reads the item id and, for scalars, the
+  field. Each list route records one event per item it answers. A lookup that finds nothing or several items records the term. No event MAY
   carry a secret value.
 - **RELAY-9** Each node MUST be limited to 300 requests per minute (a token bucket); a request over
   the limit MUST be answered `429` with `Retry-After` and recorded as `relay.denied`.
@@ -174,36 +181,64 @@ already gave.
   another feature implementation. Its optional mint writer is injected through
   the typed mint interface; no feature but the composition layer MAY import the relay.
 
-## 15.7 One-shot mint templates
+## 15.7 Registered fleet nodes (RELAY-19 to RELAY-22)
+
+The following requirements supersede the tag-only and full-scope clauses
+above in enforcement mode. See [registration and rollout](../relay-registrations.md)
+for the trusted publisher contract and the explicit log-only migration.
+
+- **RELAY-19** Every request MUST resolve the daemon's StableID to an
+  unexpired trusted registration. Missing, unknown and expired nodes and
+  unavailable or invalid registration files MUST be denied and audited.
+  Registration is operator supplied; a tag, name, header or client-side
+  marker MUST NOT establish it. Explicit log-only mode MUST record what
+  enforcement would refuse while preserving legacy admission.
+- **RELAY-20** Enforcement MUST intersect the global item/collection scope
+  with a scoped registration's items and collections on every read route.
+  Tailnet-control names MUST be excluded in both modes.
+- **RELAY-21** A scoped registration's MCP tokens MUST be bounded by its
+  `mcpScopes`, live consent and registration expiry. Item-unrestricted MCP
+  vault scopes MUST NOT be issued to a scoped registration. No refresh token
+  is issued.
+- **RELAY-22** A registration MAY instead be `"access": "full"`, carrying no
+  item, collection or scope list. It MUST read the whole global scope on
+  every read route (still excluding tailnet-control names), and its
+  `/mcp/token` MUST carry every registry scope, as an unregistered caller's
+  token does in log-only mode, under live consent and capped at the
+  registration's expiry. A full-access record MUST be refused if it carries
+  any list. Enforcement MUST accept a whole-vault global scope
+  (`VAULTGATE_RELAY_ALL_ITEMS`): admission still needs a registration.
+
+## 15.8 One-shot mint templates
 
 The optional mint registry extends this listener with a separately granted write
 surface. Existing relay read scope never authorises a write.
 
-- **RELAY-18** Without `VAULTGATE_MINT_REGISTRY_FILE`, mint routes MUST be absent.
+- **RELAY-24** Without `VAULTGATE_MINT_REGISTRY_FILE`, mint routes MUST be absent.
   With it, the deployment write switch MUST be enabled. Admission checks still
   run first; a mint caller MUST have a Tailscale stable node ID and an explicit
   grant for the exact operator template. A reusable DNS name is insufficient.
-- **RELAY-19** The registry MUST contain fixed sink coordinates and field names;
+- **RELAY-25** The registry MUST contain fixed sink coordinates and field names;
   a request MAY contain only a template, idempotency key and generate or sealed
   input. No caller URL, path, command or SQL is accepted. Every vault sink MUST
   resolve to the registered collection and an allowed organisation.
-- **RELAY-20** New values MUST be generated on the server or encrypted in the
+- **RELAY-26** New values MUST be generated on the server or encrypted in the
   caller process. The sealed format is RSA-OAEP SHA-256 wrapping an AES-256-GCM
   key, with the template, request key and key ID authenticated as associated
   data. Plaintext MUST be bounded to 4096 bytes and the HTTP body to 8192 bytes.
   Responses MUST contain only states, owned object IDs and keyed fingerprints.
-- **RELAY-21** Before any write, a durable journal MUST reserve both caller/key
+- **RELAY-27** Before any write, a durable journal MUST reserve both caller/key
   and the single-use template. Every sink write MUST have a durable checkpoint
   before execution and an independent read-back. Exact replay returns status;
   changed input is refused. Process interruption or uncertain writes MUST NOT
   retry or compensate automatically. The journal MUST retain owned IDs and
   each partial result; no plaintext is retained.
-- **RELAY-22** Mint HTTP adapters MUST use the registered action client's live
+- **RELAY-28** Mint HTTP adapters MUST use the registered action client's live
   grants and policy. Secret-bearing arguments, results and upstream errors MUST
   never enter the action trail or logs. Such calls MUST NOT follow redirects or
   retry automatically. Write-only templates MUST NOT grant generic plaintext
   read-back access to caller clients.
-- **RELAY-23** Sinks MUST create new objects only. Existing credentials MUST NOT
+- **RELAY-29** Sinks MUST create new objects only. Existing credentials MUST NOT
   be replaced, reset, revoked or rotated. Unsupported sink contracts MUST refuse
   before writing. Azure whole-map settings writes remain unavailable until a
   provider adapter can guarantee the new-only condition; tenant-token hashing
@@ -214,9 +249,9 @@ The endpoints are `GET /mint/key`, `POST /mint`, and
 `bw serve` envelope, with `Cache-Control: no-store`. The operator guide defines
 the exact wire encoding and recovery procedure.
 
-## 15.8 Non-goals
+## 15.9 Non-goals
 
-- No arbitrary writes, unlock or vault administration. Only 15.7 templates may
+- No arbitrary writes, unlock or vault administration. Only 15.8 templates may
   create new objects; existing-object changes remain excluded.
 - No authentication other than the tailnet identity: there is no relay token to leak, and no
   OAuth on this listener. `/mcp/token` (RELAY-14) hands out access tokens for the main listener;

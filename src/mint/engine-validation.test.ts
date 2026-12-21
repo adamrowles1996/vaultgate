@@ -113,7 +113,7 @@ function seal(key: MintPublicKey, value: Buffer, wrappingKey?: Buffer): SealedRe
   };
 }
 
-describe('RELAY-19 RELAY-20 mint authorization and validation', () => {
+describe('RELAY-25 RELAY-26 mint authorization and validation', () => {
   it('demands an exact node grant and an approved vault organization', async () => {
     const { engine, create } = fixture();
     const denied = fixture([]);

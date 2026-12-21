@@ -99,7 +99,7 @@ function fixture() {
   return { journal, values, create, readBack, options, engine: createMintEngine(options) };
 }
 
-describe('RELAY-21 mint execution', () => {
+describe('RELAY-27 mint execution', () => {
   it('generates once, verifies the same value across all sinks and returns metadata only', async () => {
     const { engine, create, values, journal } = fixture();
     const result = await engine.submit(NODE, REQUEST);

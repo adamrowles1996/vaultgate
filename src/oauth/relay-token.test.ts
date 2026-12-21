@@ -91,6 +91,74 @@ function issued(context: Setup): string {
 }
 
 describe('relay access tokens', () => {
+  it('RELAY-21 caps registered tokens by the registration, consent and expiry without vault bypass scopes', () => {
+    const context = setup();
+    const registration = {
+      nodeId: 'n-registered',
+      sessionId: 'fleet-session-1',
+      expiresAt: 1_030_000,
+      mcpScopes: ['actions:sql.read', 'actions:ssh', 'vault:read', 'vault:reveal'],
+    };
+    const grant = context.issue({ ...NODE, registration });
+    expect(grant?.token.scope).toBe('actions:sql.read');
+    expect(grant?.token.expires_in).toBe(30);
+    const record = context.repos.tokens.findByHash(hashCredential(grant?.token.access_token ?? ''));
+    expect(record?.scopes).toStrictEqual(['actions:sql.read']);
+    expect(record?.expiresAt).toBe(1_030_000);
+    expect(context.audit).toContainEqual(
+      expect.objectContaining({
+        action: 'token_issued',
+        details: {
+          via: 'relay',
+          node: NODE.node,
+          nodeId: registration.nodeId,
+          sessionId: registration.sessionId,
+        },
+      }),
+    );
+  });
+
+  it('RELAY-22 gives a full-access registration every registry scope until the registration expires', () => {
+    const context = setup();
+    const registration = {
+      nodeId: 'n-full',
+      sessionId: 'fleet-session-2',
+      expiresAt: 1_030_000,
+      access: 'full' as const,
+    };
+    const grant = context.issue({ ...NODE, registration });
+    expect(grant?.token.scope).toBe(SCOPES.join(' '));
+    expect(grant?.token.expires_in).toBe(30);
+    const record = context.repos.tokens.findByHash(hashCredential(grant?.token.access_token ?? ''));
+    expect(record?.scopes).toStrictEqual(SCOPES);
+    expect(record?.expiresAt).toBe(1_030_000);
+    expect(context.audit).toContainEqual(
+      expect.objectContaining({
+        action: 'token_issued',
+        details: { via: 'relay', node: NODE.node, nodeId: 'n-full', sessionId: 'fleet-session-2' },
+      }),
+    );
+    const later = context.issue({ ...NODE, registration: { ...registration, expiresAt: 9e15 } });
+    expect(later?.token.expires_in).toBe(3600);
+    expect(
+      context.issue({ ...NODE, registration: { ...registration, expiresAt: 1_000_000 } }),
+    ).toBe(undefined);
+    const revoked = setup({ consent: false });
+    expect(revoked.issue({ ...NODE, registration })).toBeUndefined();
+  });
+
+  it('RELAY-21 refuses empty, disallowed, expired and consent-exceeding registered token grants', () => {
+    const context = setup();
+    for (const registration of [
+      { expiresAt: 2_000_000, mcpScopes: [] },
+      { expiresAt: 2_000_000, mcpScopes: ['vault:reveal'] },
+      { expiresAt: 2_000_000, mcpScopes: ['actions:ssh'] },
+      { expiresAt: 1_000_000, mcpScopes: ['actions:sql.read'] },
+    ]) {
+      expect(context.issue({ ...NODE, registration })).toBeUndefined();
+    }
+    expect(context.audit).toStrictEqual([]);
+  });
   it('RELAY-14 issues one access token with every scope under the newest live consent, and no refresh token', () => {
     const context = setup();
     const result = context.issue(NODE);

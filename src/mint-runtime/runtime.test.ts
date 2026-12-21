@@ -197,7 +197,7 @@ describe('registered mint runtime', () => {
     );
   });
 
-  it('RELAY-23 rejects an unavailable Azure create-only sink before any prior sink can write', async () => {
+  it('RELAY-29 rejects an unavailable Azure create-only sink before any prior sink can write', async () => {
     using test = fixture();
     writeFileSync(test.path, registry([vaultSink, azureSink]));
     const vaultCreate = vi.spyOn(test.vault, 'createItem');
