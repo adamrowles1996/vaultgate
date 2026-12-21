@@ -1,3 +1,4 @@
+# cspell:words oneshot
 # Proposed release-only component. install.sh does NOT install or enable it.
 [Unit]
 Description=Publish validated relay audit snapshot

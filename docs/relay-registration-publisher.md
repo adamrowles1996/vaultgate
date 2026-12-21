@@ -1,3 +1,5 @@
+<!-- cspell:words oneshot polkit -->
+
 # Relay audit publisher pre-install packet
 
 Proposed for the next planned Vaultgate release only. Nothing here installs,

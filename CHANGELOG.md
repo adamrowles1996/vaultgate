@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- Add an uninstalled, privilege-separated root oneshot for publishing validated
+- Add an uninstalled, privilege-separated root service for publishing validated
   full-access audit snapshots from non-root registrar staging. It reuses the
   consumer parser, rejects unsafe input and atomically publishes root-owned 0640
   files. Proposed no-network systemd units and release-only pre-install packet

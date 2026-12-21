@@ -66,7 +66,7 @@ const invalidInput = [
     },
   },
   {
-    name: 'hardlink',
+    name: 'hard link',
     setup: () => {
       fs.linkSync(input(), join(state.staging, 'other'));
     },
