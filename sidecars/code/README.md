@@ -34,6 +34,8 @@ Hub model or a caller's environment override. Existing variants built by Semble 
 invalidated by their recorded engine/cache versions and rebuilt from the retained snapshots.
 Search ranking may change; parity tests compare against an independent Semble 0.9.2 process
 with the same dense and sparse model files.
+Parity compares every result field and score exactly. Semble's hash-set iteration can reorder
+results with identical scores across interpreters; only those exact ties are canonicalised.
 
 ## Security model
 
