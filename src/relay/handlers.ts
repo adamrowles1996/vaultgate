@@ -27,10 +27,15 @@ import { findInScope, type RelayScope, resolveOne } from './scope.ts';
 
 import type { RelaySync } from './sync.ts';
 import type { AuditDetails, AuditOutcome, AuditSink } from '../audit/event.ts';
+import type { RegistrationAuditIdentity } from '../auth/relay-audit-registration.ts';
 import type { RelayRegistration } from '../auth/relay-registration.ts';
 import type { ItemSummary, VaultClient, VaultError, VaultResult } from '../vault/client.ts';
 
 export interface Caller {
+  /**
+  Log-only metadata; must never be read by scope or token authorization.
+  */
+  readonly auditRegistration?: RegistrationAuditIdentity;
   /**
   RELAY-19: present only after a trusted registration has been checked.
   */
@@ -81,6 +86,7 @@ function record(
     ip: caller.ip,
     details: {
       node: caller.node,
+      ...caller.auditRegistration,
       ...(caller.registration !== undefined && {
         nodeId: caller.registration.nodeId,
         sessionId: caller.registration.sessionId,

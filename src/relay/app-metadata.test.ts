@@ -57,7 +57,7 @@ describe('relay metadata routes', () => {
         itemId: RELAY_ID.database,
         field: undefined,
         ip: '100.64.0.20',
-        details: { node: 'sandbox-1.example.ts.net' },
+        details: { node: 'sandbox-1.example.ts.net', nodeId: 'n-test-node', sessionId: 'fixture' },
       },
     ]);
   });

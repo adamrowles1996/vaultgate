@@ -70,7 +70,7 @@ describe('relay sync', () => {
     expect(lastSyncEvent(harness)).toStrictEqual({
       action: 'relay.sync',
       outcome: 'ok',
-      details: { node: PEER.node },
+      details: { node: PEER.node, nodeId: PEER.nodeId, sessionId: 'fixture' },
     });
   });
 
@@ -92,13 +92,20 @@ describe('relay sync', () => {
     expect(lastSyncEvent(harness)).toStrictEqual({
       action: 'relay.sync',
       outcome: 'ok',
-      details: { node: 'sandbox-1.example.ts.net', shared: true },
+      details: {
+        node: 'sandbox-1.example.ts.net',
+        nodeId: PEER.nodeId,
+        sessionId: 'fixture',
+        shared: true,
+      },
     });
     harness.advance(1);
     await postSync(harness);
     expect(sync.count()).toBe(2);
     expect(harness.audit.events.at(-1)?.details).toStrictEqual({
       node: 'sandbox-2.example.ts.net',
+      nodeId: PEER.nodeId,
+      sessionId: 'fixture',
     });
   });
 

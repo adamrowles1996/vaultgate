@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Log-only relay reads retain validated registration identity for audit attribution
+  without changing admission, item access, token scopes or lifetime. Audit files
+  require a protected root-owned anchor; absent or invalid files leave access
+  unchanged and emit one redacted startup warning. No default file or enforcement
+  change is introduced; hookup belongs to the next planned release.
+
 ## [0.1.0-rc.41] - 2026-12-20
 
 ### Added
