@@ -26,14 +26,13 @@ import { addMintRoutes } from './mint-routes.ts';
 import { failure, FORBIDDEN, type RelayReply, UNKNOWN_ROUTE } from './responses.ts';
 import { admissionProblem, type WhoIs, type TailnetPeer } from './whois.ts';
 
-import type { RelayApp, RelayEnvironment } from './types.ts';
+import type { RelayApp, RelayEnvironment, RelayMint } from './types.ts';
 import type { RelayRegistrations } from '../auth/relay-registration.ts';
 import type { RelayListen } from '../config/relay.ts';
 import type { Logger } from '../logger.ts';
-import type { MintEngine } from '../mint/types.ts';
 
 export interface RelayAppDependencies extends HandlerDependencies {
-  readonly mint?: MintEngine | undefined;
+  readonly mint?: RelayMint;
   readonly registrations: RelayRegistrations;
   readonly listen: RelayListen;
   readonly tags: readonly string[];

@@ -6,10 +6,11 @@ import { bodyLimit } from 'hono/body-limit';
 import { MAX_MINT_BODY_BYTES } from '../mint/protocol.ts';
 
 import type { Caller } from './handlers.ts';
-import type { RelayApp } from './types.ts';
+import type { RelayApp, RelayEnvironment, RelayMint } from './types.ts';
 import type { AuditSink, AuditOutcome } from '../audit/event.ts';
 import type { Logger } from '../logger.ts';
 import type { MintEngine, MintReply, MintStatus } from '../mint/types.ts';
+import type { Context } from 'hono';
 
 function mintOutcome(reply: MintReply<MintStatus>): AuditOutcome {
   if (reply.status !== 200) return reply.status >= 500 ? 'failure' : 'denied';
@@ -36,6 +37,7 @@ function recordMint(
     ip: caller.ip,
     details: {
       node: caller.node,
+      ...(caller.stableId !== undefined && { stableId: caller.stableId }),
       status: reply.status,
       ...(reply.status === 200 && {
         template: reply.body.template,
@@ -89,11 +91,20 @@ function addWriteRoute(app: RelayApp, dependencies: Dependencies): void {
 
 export function addMintRoutes(
   app: RelayApp,
-  mint: MintEngine | undefined,
+  mint: RelayMint,
   audit: AuditSink,
   logger: Logger,
 ): void {
   if (mint === undefined) return;
+  if (mint === 'unavailable') {
+    const refuse = (context: Context<RelayEnvironment>) => {
+      context.header('cache-control', 'no-store');
+      return context.json({ code: 'mint_unavailable' }, 503);
+    };
+    app.all('/mint', refuse);
+    app.all('/mint/*', refuse);
+    return;
+  }
   app.use('/mint/*', async (context, next) => {
     if (context.var.caller.stableId === undefined) {
       return context.json({ code: 'forbidden' }, 403);

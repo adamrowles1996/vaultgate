@@ -1,4 +1,5 @@
 import type { RelayRegistration } from '../auth/relay-registration.ts';
+import type { MintEngine } from '../mint/types.ts';
 import type { Hono } from 'hono';
 
 export interface Caller {
@@ -19,3 +20,5 @@ export interface RelayEnvironment {
 }
 
 export type RelayApp = Hono<RelayEnvironment>;
+
+export type RelayMint = MintEngine | 'unavailable' | undefined;

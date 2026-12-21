@@ -13,10 +13,10 @@ import { createRelaySync, type RequestSync } from './sync.ts';
 import { createWhoIs } from './whois.ts';
 
 import type { IssueMcpToken } from './mcp-token.ts';
+import type { RelayMint } from './types.ts';
 import type { AuditSink } from '../audit/event.ts';
 import type { RelayConfig, RelayListen } from '../config/relay.ts';
 import type { Logger } from '../logger.ts';
-import type { MintEngine } from '../mint/types.ts';
 import type { VaultClient } from '../vault/client.ts';
 import type { Context } from 'hono';
 
@@ -24,7 +24,7 @@ export type { RelayApp } from './app.ts';
 export type { IssueMcpToken } from './mcp-token.ts';
 
 export interface RelayOptions {
-  readonly mint?: MintEngine | undefined;
+  readonly mint?: RelayMint;
   readonly config: RelayConfig;
   readonly listen: RelayListen;
   readonly vault: VaultClient;

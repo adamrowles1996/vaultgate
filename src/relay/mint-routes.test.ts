@@ -109,8 +109,14 @@ describe('RELAY-24 one-shot mint relay routes', () => {
     expect(await response.json()).toStrictEqual(status);
     expect(h.mint.submit).toHaveBeenCalledWith('nTest', body);
     expect(h.audit.events).toContainEqual(
-      expect.objectContaining({ action: 'relay.mint', outcome: 'ok' }),
+      expect.objectContaining({
+        action: 'relay.mint',
+        outcome: 'ok',
+      }),
     );
+    expect(
+      h.audit.events.find((event) => event.action === 'relay.mint')?.details?.['stableId'],
+    ).toBe('nTest');
     expect(JSON.stringify(h.audit.events) + h.logged()).not.toContain(
       'synthetic-ciphertext-canary',
     );

@@ -52,6 +52,15 @@ mint authorization. In enforcement mode the node must also have an unexpired
 relay registration. That registration does not grant a mint template: the
 template's caller list remains required in both enforcement and log-only modes.
 
+The template caller list is the mint grant. Relay registration collection/item
+scopes govern reading existing vault items; they do not describe creation of
+new objects. Mint instead uses the template's exact new-object coordinates,
+write organisation checks and dedicated HTTP target grants. In log-only mode,
+an explicitly template-listed stable ID can mint without a live registration.
+Deployments requiring both grants must use enforcement mode; this is a
+pre-install condition for VM130. A scoped relay registration never grants
+access to a mint template on its own.
+
 Windmill uses the existing pinned HTTP connector under the dedicated registered
 client's live target grant. Register that target through the operator console
 and run its check before saving. Grant only the fixed variable paths needed by
@@ -68,15 +77,25 @@ existence and read-back paths, `POST /w/<workspace>/variables/encrypt` with
 endpoint, then inserts only the returned ciphertext. This skips external secret
 backend writes and cannot overwrite an existing variable's metadata. Complete
 read-back requires database-backed storage. A missing client, connector or live
-write grant is a startup error. The exact reviewed
+write grant disables mint at startup. The exact reviewed
 [provider source](https://github.com/windmill-labs/windmill/blob/v1.855.1/backend/windmill-store/src/variables.rs#L643-L755)
 defines that contract; a provider upgrade requires another compatibility review.
+Before installation, prove the target workspace uses database-native secret
+storage and run a disposable encrypt/create/read-back canary against its pinned
+version. Fixture tests alone do not prove `already_encrypted=true` on a target.
 The fixed resource-existence path is also checked before creation; a resource
 already using the variable path makes the operation refuse without writing.
 
 Templates are single-use across all callers and request keys. To perform another
 operation, an operator registers a new exact template and new destination. Do
 not recycle template IDs or edit the journal to repeat a write.
+
+Any mint initialization failure, including a journal open failure, leaves MCP,
+actions and the credential relay available. After normal relay admission,
+`/mint` and every `/mint/*` route return fixed `503 {"code":"mint_unavailable"}`.
+Startup records one `relay.mint_unavailable` audit event and one error, with
+no exception text or registry contents. Fix the operator configuration before
+restarting to enable mint; an absent registry retains the normal 404 behavior.
 
 ## Protocol
 
@@ -111,6 +130,10 @@ Never trust a fingerprint supplied by the same unverified endpoint. Encryption
 and secret capture happen inside the calling helper, using a pipe; no plaintext
 tool argument, command argument, environment export or temporary file is needed.
 
+Buffer zeroing is best-effort. Provider calls and read-back also use JavaScript
+strings, which cannot be reliably erased and may survive until garbage
+collection. This implementation does not promise complete memory erasure.
+
 ## Journal and recovery
 
 The separate `mint-journal.sqlite` uses FULL synchronous durability and private
@@ -126,6 +149,9 @@ with the same key fail. A recovered running operation becomes uncertain. Failed
 read-back, timeout or an unconfirmed write never retries or deletes an object.
 The remaining sinks stay pending and the journal retains all known IDs. A
 failure audit event and `mint_requires_attention` log signal reconciliation.
+Even a partial multi-sink failure consumes the single-use template. Reconcile
+the recorded objects before registering a new template with new destinations;
+never replay the remaining writes by editing or removing the journal claim.
 Startup also reports the aggregate count of unfinished or uncertain operations,
 including those whose templates have been retired. The private journal retains
 the original sink coordinates and target pins; caller receipts omit them.
