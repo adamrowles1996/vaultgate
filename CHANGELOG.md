@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.42] - 2026-12-21
+
 ### Security
 
 - Upgrade the code sidecar to Semble 0.9.2 and vicinity 0.5.0, removing the temporary
@@ -774,7 +776,8 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.41...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.42...HEAD
+[0.1.0-rc.42]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.41...v0.1.0-rc.42
 [0.1.0-rc.41]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.40...v0.1.0-rc.41
 [0.1.0-rc.40]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.39...v0.1.0-rc.40
 [0.1.0-rc.39]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.38...v0.1.0-rc.39
