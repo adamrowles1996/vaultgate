@@ -99,12 +99,14 @@ build_code_tree() {
   info "pip install --require-hashes --only-binary=:all: -r requirements.txt"
   PIP_DISABLE_PIP_VERSION_CHECK=1 "${CODE_STAGING}/venv/bin/pip" install --quiet --no-cache-dir \
     --require-hashes --no-deps --only-binary=:all: -r "${CODE_STAGING}/requirements.txt"
-  info "verifying the JSON replacement and the absence of the unpatched distribution"
+  info "verifying the absence of the unpatched JSON distribution"
   PYTHONPATH="${CODE_STAGING}/app" "${CODE_STAGING}/venv/bin/python" -m vaultgate_code.json_runtime ||
     die "the code sidecar JSON runtime check failed; the staged installation was not activated"
   info "downloading the embedding model at its pinned revision and checking its digests"
   PYTHONPATH="${CODE_STAGING}/app" "${CODE_STAGING}/venv/bin/python" -m vaultgate_code.fetch_model \
     --dest "${CODE_STAGING}/model"
+  PYTHONPATH="${CODE_STAGING}/app" "${CODE_STAGING}/venv/bin/python" -m vaultgate_code.fetch_model \
+    --sparse --dest "${CODE_STAGING}/model-sparse"
   info "extracting semble's tree-sitter grammars and checking their digests"
   PYTHONPATH="${CODE_STAGING}/app" "${CODE_STAGING}/venv/bin/python" -m vaultgate_code.grammars \
     --dest "${CODE_STAGING}/grammars"

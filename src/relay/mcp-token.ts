@@ -33,7 +33,10 @@ export function handleMcpToken(
   dependencies: { readonly audit: AuditSink; readonly issueMcpToken: IssueMcpToken },
   caller: Caller,
 ): RelayReply {
-  const grant = dependencies.issueMcpToken(caller);
+  const { auditRegistration: _audit, ...authorizationCaller } = caller;
+  const grant = dependencies.issueMcpToken(
+    caller.auditRegistration === undefined ? caller : authorizationCaller,
+  );
   dependencies.audit.record({
     category: 'relay',
     action: 'relay.mcp_token',
@@ -43,6 +46,7 @@ export function handleMcpToken(
     ip: caller.ip,
     details: {
       node: caller.node,
+      ...caller.auditRegistration,
       ...(caller.registration !== undefined && {
         nodeId: caller.registration.nodeId,
         sessionId: caller.registration.sessionId,

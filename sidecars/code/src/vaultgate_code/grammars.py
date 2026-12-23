@@ -2,7 +2,7 @@
 
     python3 -m vaultgate_code.grammars --dest DIR [--verify-only]
 
-`semble` 0.6.1 splits source into chunks along its syntax tree with the grammars of
+`semble` 0.9.2 splits source into chunks along its syntax tree with the grammars of
 `semble-grammars`. That package ships every grammar's shared library in an archive inside its
 wheel and, the first time a language is asked for, extracts the library into a cache directory
 (`$SEMBLE_GRAMMARS_CACHE_DIR`, else below `$XDG_CACHE_HOME`) and loads it from there. The

@@ -39,14 +39,10 @@ export interface HandlerDependencies {
   readonly sync: RelaySync;
 }
 
-/**
-The longest lookup or search term accepted; item names are far shorter.
-*/
+// Longest accepted lookup/search term; item names are far shorter.
 export const MAX_TERM_LENGTH = 200;
 
-/**
-The most items one list answer reveals; a broader search must be narrowed.
-*/
+// Most items one answer reveals; broader searches must be narrowed.
 export const MAX_LIST_ITEMS = 20;
 
 interface Recorded {
@@ -71,6 +67,7 @@ function record(
     ip: caller.ip,
     details: {
       node: caller.node,
+      ...caller.auditRegistration,
       ...(caller.registration !== undefined && {
         nodeId: caller.registration.nodeId,
         sessionId: caller.registration.sessionId,
