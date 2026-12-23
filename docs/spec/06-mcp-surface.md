@@ -13,6 +13,9 @@
   is set and `X-Forwarded-Host` matches.
 - **MCP-4** Request bodies are capped at 256 KiB; larger bodies get `413`.
 - **MCP-5** Per-token rate limit: 120 tool calls per minute, `429` with `Retry-After` beyond it.
+- **MCP-22** One `POST /mcp` carries one JSON-RPC message, as the protocol has required since
+  `2025-06-18`. The body is parsed once: an array gets `400` with a JSON-RPC `-32600` error, on
+  every protocol version, and a body that is not one JSON value gets `400` with `-32700`.
 
 ## 6.2 Tools
 
