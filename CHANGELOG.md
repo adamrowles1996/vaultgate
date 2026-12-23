@@ -12,6 +12,12 @@ All notable changes to this project are documented here. The format follows
   Refresh the affected transitive Azure authentication and version parsing
   dependencies in the runtime lockfile.
 
+### Changed
+
+- `POST /mcp` accepts one JSON-RPC message per request, as the MCP specification has required
+  since `2025-06-18`. An array body gets `400` with a JSON-RPC `-32600` error on every protocol
+  version (MCP-22).
+
 ## [0.1.0-rc.42] - 2026-12-21
 
 ### Security
