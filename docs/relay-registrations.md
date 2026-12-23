@@ -12,6 +12,40 @@ relay, tailnet, ACLs, keys and vault items are unchanged.
 
 ## Trust and registration
 
+### Log-only audit attribution
+
+Log-only admission and access remain identical to rc.41. A validated registration
+adds `nodeId` and `sessionId` to read and token audit events only. For the registrar's
+`AI UUID/native ID` session format, `aiSession` is the validated UUID prefix.
+Plain host identifiers have no `aiSession`; no identity comes from request headers,
+query strings or caller claims. Audit metadata cannot grant or narrow item access,
+token scopes or token lifetime. Enforce mode is unchanged.
+
+There is no default registration file. An unset, unreadable, malformed or unsafe
+file emits one redacted startup warning and leaves log-only access unchanged.
+Requests re-read complete snapshots; an invalid replacement removes attribution
+immediately, without using stale records. Startup never fails because of this audit
+file. Existing per-request registration alerts remain unchanged.
+
+The log-only audit file must be regular, root-owned, and not writable by group or
+others, beneath root-owned non-writable directories without symlink components.
+The service must run as a non-root UID, with read-only access through its group or
+a read-only directory mount. For example, an operator-published snapshot can be
+`root:<service-group>` mode `0640` under `root:<service-group>` mode `0750`.
+The existing CLI's `0600` output alone is not a group-readable serving snapshot;
+the trusted publisher must provide a separately provisioned protected snapshot.
+Never change file ownership to the service merely to make attribution work.
+
+Hook up the explicit file only in the next planned release, using that release's
+normal pre-upgrade backup, installer, read-back and rollback procedure. Do not
+restart the service solely for this hookup. Before installation, the security
+reviewer must see the exact unit/environment lines, file owner/mode and rollback.
+Retain `VAULTGATE_RELAY_REGISTRATION_MODE=log-only`; a later enforcement cutover
+needs its own caller inventory and review. Until the planned release and a real
+registered read are verified, correlated session audit remains unproved.
+
+### Operator publication
+
 The registrar is the trusted operator/service that owns the registration
 file. The relay has read-only access. Worker sessions have neither write
 access to that file nor a registrar credential. There is no registration

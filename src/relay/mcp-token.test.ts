@@ -81,7 +81,12 @@ describe('relay /mcp/token', () => {
         clientId: undefined,
         tokenPrefix: undefined,
         ip: PEER_ADDRESS,
-        details: { node: PEER.node, reason: 'no_consent' },
+        details: {
+          node: PEER.node,
+          nodeId: PEER.nodeId,
+          sessionId: 'fixture',
+          reason: 'no_consent',
+        },
       },
     ]);
   });
@@ -97,7 +102,7 @@ describe('relay /mcp/token', () => {
         clientId: 'client-a',
         tokenPrefix: 'aabbccdd0011',
         ip: PEER_ADDRESS,
-        details: { node: PEER.node },
+        details: { node: PEER.node, nodeId: PEER.nodeId, sessionId: 'fixture' },
       },
     ]);
     expect(JSON.stringify(harness.audit.events)).not.toContain(TOKEN.access_token);

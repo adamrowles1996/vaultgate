@@ -27,10 +27,13 @@ import { findInScope, type RelayScope, resolveOne } from './scope.ts';
 
 import type { RelaySync } from './sync.ts';
 import type { AuditDetails, AuditOutcome, AuditSink } from '../audit/event.ts';
+import type { RegistrationAuditIdentity } from '../auth/relay-audit-registration.ts';
 import type { RelayRegistration } from '../auth/relay-registration.ts';
 import type { ItemSummary, VaultClient, VaultError, VaultResult } from '../vault/client.ts';
 
 export interface Caller {
+  // Log-only metadata; never scope or token authority.
+  readonly auditRegistration?: RegistrationAuditIdentity;
   /**
   RELAY-19: present only after a trusted registration has been checked.
   */
@@ -49,14 +52,10 @@ export interface HandlerDependencies {
   readonly sync: RelaySync;
 }
 
-/**
-The longest lookup or search term accepted; item names are far shorter.
-*/
+// Longest accepted lookup/search term; item names are far shorter.
 export const MAX_TERM_LENGTH = 200;
 
-/**
-The most items one list answer reveals; a broader search must be narrowed.
-*/
+// Most items one answer reveals; broader searches must be narrowed.
 export const MAX_LIST_ITEMS = 20;
 
 interface Recorded {
@@ -81,6 +80,7 @@ function record(
     ip: caller.ip,
     details: {
       node: caller.node,
+      ...caller.auditRegistration,
       ...(caller.registration !== undefined && {
         nodeId: caller.registration.nodeId,
         sessionId: caller.registration.sessionId,

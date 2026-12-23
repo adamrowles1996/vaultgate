@@ -8,6 +8,7 @@
  */
 import { Hono, type Context } from 'hono';
 
+import { registrationAuditIdentity } from '../auth/relay-audit-registration.ts';
 import { createRateLimiter, type RateLimiter } from '../net/rate-limit.ts';
 
 import {
@@ -97,7 +98,7 @@ function registeredCaller(
   if ('registration' in registered) {
     return dependencies.registrations.mode === 'enforce'
       ? { ...caller, registration: registered.registration }
-      : caller;
+      : { ...caller, auditRegistration: registrationAuditIdentity(registered.registration) };
   }
   if (dependencies.registrations.mode === 'enforce') {
     return { reason: registered.problem, ip: address, node: peer.node };

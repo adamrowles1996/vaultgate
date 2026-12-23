@@ -1,6 +1,6 @@
 import { PassThrough, Readable, type Writable } from 'node:stream';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ok } from '../result.ts';
 import { captureLogger } from '../test-support/logging.ts';
@@ -74,6 +74,27 @@ function relay(
 }
 
 describe('createRelay', () => {
+  it('RELAY-19 missing log-only audit anchors warn once without blocking startup or exposing paths', () => {
+    for (const registrationsFile of [undefined, '/private/sentinel/registry.json']) {
+      const logger = captureLogger().logger;
+      const warn = vi.spyOn(logger, 'warn');
+      expect(() =>
+        createRelay({
+          config: { ...CONFIG, registrationsFile },
+          listen: LISTEN,
+          vault: relayVault(),
+          requestSync: () => Promise.resolve(ok(undefined)),
+          audit: new RecordingSink(),
+          logger,
+          now: () => 0,
+          peerAddress: () => PEER_ADDRESS,
+        }),
+      ).not.toThrow();
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        'Relay registration audit unavailable at startup; log-only access unchanged.',
+      );
+    }
+  });
   it('RELAY-19 defaults to enforcement when a caller bypasses environment parsing', async () => {
     const { registrationMode: _mode, ...config } = CONFIG;
     const app = relay(fakeLocalApi([]), config);

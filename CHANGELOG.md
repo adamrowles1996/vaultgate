@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Add an uninstalled, privilege-separated root service for publishing validated
+  full-access audit snapshots from non-root registrar staging. It reuses the
+  consumer parser, rejects unsafe input and atomically publishes root-owned 0640
+  files. Proposed no-network systemd units and release-only pre-install packet
+  keep the registrar non-root; no registration or enforcement is enabled.
+
+- Log-only relay reads retain validated registration identity for audit attribution
+  without changing admission, item access, token scopes or lifetime. Audit files
+  require a protected root-owned anchor; absent or invalid files leave access
+  unchanged and emit one redacted startup warning. No default file or enforcement
+  change is introduced; hookup belongs to the next planned release.
+
 ## [0.1.0-rc.42] - 2026-12-21
 
 ### Security

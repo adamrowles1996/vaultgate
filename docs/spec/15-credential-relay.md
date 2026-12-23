@@ -191,7 +191,15 @@ for the trusted publisher contract and the explicit log-only migration.
   unavailable or invalid registration files MUST be denied and audited.
   Registration is operator supplied; a tag, name, header or client-side
   marker MUST NOT establish it. Explicit log-only mode MUST record what
-  enforcement would refuse while preserving legacy admission.
+  enforcement would refuse while preserving legacy admission. A validated
+  registration in log-only mode MUST contribute identity to audit events only,
+  without affecting access, token scopes or expiry. The audit file MUST be a
+  root-owned regular file, read-only to the service, with protected parents.
+  There MUST be no default audit file path. An absent, unsafe, unreadable or
+  malformed file MUST leave log-only admission unchanged and emit one redacted
+  startup warning, without blocking startup or recording partial identity.
+  A registrar `AI UUID/native ID` sessionId MAY supply its validated AI UUID
+  prefix as aiSession; request data MUST NOT supply registration audit identity.
 - **RELAY-20** Enforcement MUST intersect the global item/collection scope
   with a scoped registration's items and collections on every read route.
   Tailnet-control names MUST be excluded in both modes.

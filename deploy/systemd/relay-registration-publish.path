@@ -1,0 +1,12 @@
+# Observe atomic rename and withdrawal, including when the final file is absent.
+# Proposed release-only component. No activation is performed by this PR.
+[Unit]
+Description=Watch registrar audit snapshot staging directory
+
+[Path]
+PathChanged=/var/lib/relay-registrar-stage
+PathChanged=/var/lib/relay-registrar-stage/registrations.json
+Unit=relay-registration-publish.service
+
+[Install]
+WantedBy=multi-user.target
