@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Upgrade the MCP SDK, HTTP server, SQL Server driver and schema validator.
+  Refresh the affected transitive Azure authentication and version parsing
+  dependencies in the runtime lockfile.
+
 ## [0.1.0-rc.42] - 2026-12-21
 
 ### Security
