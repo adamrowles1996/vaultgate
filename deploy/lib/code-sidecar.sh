@@ -12,7 +12,8 @@
 #
 # The bundle vaultgate-code-<version>.tgz is published beside the core tarball and verified
 # against its .sha256 the same way. Its Python dependencies are installed from the release's
-# hash-locked requirements (pip --require-hashes, wheels only) into a virtual environment,
+# hash-locked requirements (pip --require-hashes, wheels only) into a virtual environment
+# by a pip wheel pinned below, which runs from the scratch directory and is not installed,
 # and the embedding model is downloaded at its pinned revision and checked file by file
 # against the SHA-256 digests in the bundle's model.json. The sidecar itself never touches
 # the network: its unit has none.
@@ -23,27 +24,31 @@ CODE_STATE_DIR="/var/lib/vaultgate-code"
 CODE_SOCKET="/run/vaultgate-code/code.sock"
 CODE_UNIT="/etc/systemd/system/vaultgate-code.service"
 CODE_PYTHON="${CODE_PYTHON:-python3.12}"
-
-# True when the Python the sidecar is locked for can create a virtual environment.
-code_python_ready() {
-  command -v "$CODE_PYTHON" >/dev/null 2>&1 &&
-    "$CODE_PYTHON" -c 'import ensurepip, venv' >/dev/null 2>&1
-}
+# The digest is the one PyPI lists for the wheel (https://pypi.org/project/pip/#files).
+CODE_PIP_VERSION="26.3.1"
+CODE_PIP_SHA256="5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb"
 
 ensure_code_python() {
   step "Python 3.12 for the code sidecar"
-  if code_python_ready; then
-    info "using $(command -v "$CODE_PYTHON") ($("$CODE_PYTHON" --version 2>&1))"
-    return
-  fi
   if ! command -v "$CODE_PYTHON" >/dev/null 2>&1; then
     die "the code sidecar needs Python 3.12 (${CODE_PYTHON}), which this system does not" \
       "package; use Ubuntu 24.04, or run the sidecar image (docs/guides/install-docker-compose.md)"
   fi
-  info "apt-get install python3.12-venv"
-  DEBIAN_FRONTEND=noninteractive apt-get update -q
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends python3.12-venv
-  code_python_ready || die "${CODE_PYTHON} still cannot create a virtual environment"
+  "$CODE_PYTHON" -c 'import venv' >/dev/null 2>&1 ||
+    die "${CODE_PYTHON} has no venv module, which its standard library should include"
+  info "using $(command -v "$CODE_PYTHON") ($("$CODE_PYTHON" --version 2>&1))"
+}
+
+# pip itself, as the one wheel it is published as. Python runs it from the file, so neither
+# the system nor the sidecar's virtual environment needs a pip of its own.
+fetch_code_pip() {
+  local asset="pip-${CODE_PIP_VERSION}-py3-none-any.whl"
+  step "Downloading pip ${CODE_PIP_VERSION} to install the sidecar's packages"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "${WORK}/${asset}" \
+    "https://files.pythonhosted.org/packages/py3/p/pip/${asset}"
+  echo "${CODE_PIP_SHA256}  ${WORK}/${asset}" | sha256sum --check --strict ||
+    die "${asset} does not match its pinned SHA-256"
+  CODE_PIP="${WORK}/${asset}/pip"
 }
 
 fetch_code_bundle() {
@@ -95,10 +100,10 @@ build_code_tree() {
   install -d -m 0755 "$CODE_STAGING"
   cp -R "${CODE_BUNDLE_DIR}/app" "${CODE_BUNDLE_DIR}/requirements.txt" "$CODE_STAGING"/
   info "creating the virtual environment"
-  "$CODE_PYTHON" -m venv "${CODE_STAGING}/venv"
+  "$CODE_PYTHON" -m venv --without-pip "${CODE_STAGING}/venv"
   info "pip install --require-hashes --only-binary=:all: -r requirements.txt"
-  PIP_DISABLE_PIP_VERSION_CHECK=1 "${CODE_STAGING}/venv/bin/pip" install --quiet --no-cache-dir \
-    --require-hashes --no-deps --only-binary=:all: -r "${CODE_STAGING}/requirements.txt"
+  PIP_DISABLE_PIP_VERSION_CHECK=1 "${CODE_STAGING}/venv/bin/python" "$CODE_PIP" install --quiet \
+    --no-cache-dir --require-hashes --no-deps --only-binary=:all: -r "${CODE_STAGING}/requirements.txt"
   info "verifying the absence of the unpatched JSON distribution"
   PYTHONPATH="${CODE_STAGING}/app" "${CODE_STAGING}/venv/bin/python" -m vaultgate_code.json_runtime ||
     die "the code sidecar JSON runtime check failed; the staged installation was not activated"
@@ -199,6 +204,7 @@ install_code_service() {
 # Everything that can fail, before anything installed changes.
 stage_code_sidecar() {
   ensure_code_python
+  fetch_code_pip
   fetch_code_bundle
   create_code_user
   build_code_tree

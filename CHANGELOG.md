@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - `code_read` of a ref the call names no longer builds a search index for that commit, so it
   answers sooner; a later search of the ref builds the index it needs.
+- `install.sh --with-code-sidecar` no longer installs `python3.12-venv`, which it does not need:
+  it creates the virtual environment with Python's own `venv` module and installs the locked
+  requirements with a pip wheel pinned by SHA-256, run from the scratch directory. The sidecar's
+  virtual environment no longer contains pip. The package is left in place where it is already
+  installed.
 
 ### Fixed
 
