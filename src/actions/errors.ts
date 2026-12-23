@@ -39,6 +39,8 @@ export const ACTION_ERROR_MESSAGES = {
   index_not_ready:
     'the index for this repository is not ready yet; see detail.state, and retry shortly when ' +
     'it is building',
+  search_too_large:
+    'these repositories are too large to search together; search them one at a time',
   ref_not_found: 'the repository has no branch, tag, commit or pull request of that name',
   path_not_found: 'no indexed file of that path exists in this snapshot of the repository',
   chunk_not_found: 'no indexed chunk of that file holds that line; pass a location from a search',

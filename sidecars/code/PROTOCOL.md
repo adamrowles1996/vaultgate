@@ -134,7 +134,8 @@ same key untouched:
 - Each requested variant is then built with `semble`'s `SembleIndex.from_path` over the snapshot
   tree in a child process, killed at `build_timeout_s` (`build_timeout`). A tree with nothing
   `semble` can index for a variant gives that variant `chunks: 0` rather than failing the build.
-  Any other failure is `build_failed` (the message is the exception class name only).
+  Any other failure is `build_failed` (the message is the exception class name only), including a
+  child the kernel killed for want of memory (`ChildExited`).
 - The snapshot is assembled in a temporary directory under the state directory and renamed into
   place atomically. Before the rename the sidecar evicts least-recently-used snapshots (never one
   in use by a running request or build) until the new one fits within `max_snapshots` and
@@ -219,6 +220,8 @@ deleted key is abandoned and its result discarded. Idempotent: `200 {"deleted": 
 - `404 snapshot_missing` (`detail.key`) when a key has no snapshot or it is deleted while its
   variant builds; a variant that cannot be built answers as a build does (`422 build_timeout` or
   `build_failed` with `detail.variant`, `507 storage_full`).
+- `422 search_too_large` when merging the indexes needs more memory than is free (see
+  [Storage and memory](#storage-and-memory)). One index is never refused this way.
 
 `200`:
 
@@ -317,5 +320,15 @@ excluded, whether or not the repository has it.
   query has answered, whether or not it succeeded, it drops the least recently used until the
   budget holds again. A variant larger than the whole budget is still served, alone, and the most
   recently used variant stays loaded after its query even then.
+- **Memory limit:** the deployment may cap the sidecar's memory with a cgroup, and passing that cap
+  gets a process killed. Three rules keep that from ending the sidecar:
+  - Every loaded variant and merge is dropped just before a build child starts, so the build has
+    the memory; the next query loads what it needs from disk again.
+  - The build child raises its own `oom_score_adj` to the highest value, so when the cap is passed
+    it is the process killed, and its build is `422 build_failed`.
+  - A merge is refused with `422 search_too_large` before it starts when 2.5 times the indexes'
+    size on disk (its measured peak, beyond the loaded indexes) is more than what is free: the
+    cgroup v2 limit, less a twentieth of it and the anonymous memory in use. Without a cgroup v2
+    limit to read, nothing is refused.
 - Start-up reconciles: temporary directories are removed, snapshots with unreadable metadata are
   deleted, and the caps are enforced once.

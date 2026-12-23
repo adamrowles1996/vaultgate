@@ -104,6 +104,12 @@ defaults to ACT-106's list.
   one again from disk when it is next asked for. A call may exceed that budget only while it
   runs, by the indexes it reads; once it has answered, the budget holds again. The limits belong to the sidecar's deployment
   (ACT-114), not to a target.
+
+  A build that needs more memory than the deployment allows fails alone: the sidecar drops its
+  loaded indexes before a build starts, the build's process is the one the kernel kills, and the
+  sidecar goes on answering. A search over several repositories whose indexes cannot be merged in
+  the memory that is free is refused before the merge starts (ACT-112).
+
 - **ACT-108** Builds happen at three points, never on a timer:
   - When an enabled target is saved, including by a new revision: the configured ref's snapshot
     and the index of the policy's whole `content`, in the background (trigger `save`). A
@@ -121,7 +127,8 @@ defaults to ACT-106's list.
     start-up reconciliation of ACT-109 keeps it. A call's build of the configured ref, moved or not,
     makes the index of the policy's whole `content` beside the call's own selection, as a save does,
     so the next call without a `content` finds it built; a build of a ref the call names makes the
-    call's selection only. The configured ref is resolved again when its last resolution is older
+    call's selection only, or no index when the call is a `code_read`, which needs the snapshot's
+    files alone. The configured ref is resolved again when its last resolution is older
     than `refresh_interval_s`. If it moved and the previous commit's snapshot exists, the call is
     answered from that snapshot with `stale: true` while the new one builds in the background. A
     failed resolution with a snapshot to answer from never fails the call; it is recorded on the
@@ -202,7 +209,9 @@ text, truncated }`, at most `max_read_lines` lines. Every result passes the engi
   `rate_limited` at once, without waiting. With several repositories, an error of one of them (a
   ref that does not resolve, a credential or build that fails, a sidecar refusal that names its
   snapshot in `detail.key`) carries that connection's name in `detail.repo`, and a
-  `snapshot_missing` that names one snapshot prepares only that one again. `actions_list_targets`
+  `snapshot_missing` that names one snapshot prepares only that one again. A search whose
+  repositories are too large to merge in the sidecar's memory (ACT-107) is `search_too_large`, with
+  every connection's name in `detail.repo`; each of them can still be searched alone. `actions_list_targets`
   reports a code target's `repository`, its configured `ref` (absent for the default branch),
   the `content` it allows, whether `code_read` is allowed (`read`) and `read` as its only
   operation (ACT-19).
@@ -244,7 +253,8 @@ text, truncated }`, at most `max_read_lines` lines. Every result passes the engi
     `RestrictAddressFamilies=AF_UNIX`, so it has no network interface but a loopback of its own,
     together with the rest of systemd's sandboxing (`ProtectSystem=strict`, `ProtectHome`,
     `PrivateTmp`, `PrivateDevices`, `NoNewPrivileges`, an empty capability bounding set, a
-    system-call filter) and memory and task limits.
+    system-call filter) and memory and task limits, and with `OOMPolicy=continue`, so that a build
+    child killed at the memory limit does not stop the unit.
   - **Azure:** a separate Container App in the same environment with internal-only ingress and
     ephemeral storage, deployed when `deployCodeSidecar` is `true`. It is never a second container
     of vaultgate's app, because the containers of one app share a network namespace and `bw serve`

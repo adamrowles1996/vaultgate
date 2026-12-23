@@ -226,3 +226,30 @@ def test_deleting_a_snapshot_drops_its_loaded_variants(make_service: ServiceFact
     assert trims == [1]
     service.delete("b")
     assert service.loaded.usage() == (0, 0)
+
+
+def test_a_build_gets_the_memory_of_the_loaded_indexes(make_service: ServiceFactory) -> None:
+    """ACT-107: loaded indexes go before a child starts, and load again for the next query."""
+    service = make_service()
+    put(service, "a", SMALL, variants=[["code"]])
+    before = search(service, "a")
+    assert service.loaded.usage()[0] == 1
+    put(service, "b", SMALL, variants=[["code"]])
+    assert service.loaded.usage() == (0, 0)
+    assert search(service, "a") == before
+
+
+def test_a_merge_that_would_pass_the_memory_limit_is_refused(make_service: ServiceFactory) -> None:
+    """ACT-107: it is refused before it starts; each index alone, and a smaller merge, answer."""
+    free = [0]
+    service = make_service(free_bytes=lambda: free[0])
+    for key in ("a", "b"):
+        put(service, key, SMALL, variants=[["code"]])
+    with pytest.raises(ApiError) as caught:
+        search(service, "a", "b")
+    assert (caught.value.status, caught.value.code) == (422, "search_too_large")
+    assert service.loaded.usage()[0] == 2  # the parts stay
+    assert search(service, "a")["results"]
+    assert search(service, "b")["results"]
+    free[0] = 1 << 30
+    assert search(service, "a", "b")["results"]
