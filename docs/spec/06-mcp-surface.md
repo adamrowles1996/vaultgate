@@ -1,5 +1,7 @@
 # 06 MCP surface
 
+<!-- cspell:ignore AKIA dckr gldt glpat glrt GOCSPX pypi scim shpat shppa svcacct tskey whsec xapp xoxa xoxb xoxe xoxp xoxr xoxs -->
+
 ## 6.1 Transport
 
 - **MCP-1** Streamable HTTP at `POST /mcp` using `@modelcontextprotocol/server` v2 via
@@ -119,12 +121,36 @@ join this surface only on a deployment that enables the layer, for tokens with a
   value is non-empty once quotes and braces are dropped; or an address with a password in it
   (`scheme://user:password@host`, whose password may hold `;`, `=` and `,`, or
   `user:password@host` and `user/password@host` at the start of the value or after a space, `:`,
-  `;`, `=` or `,`); or a PEM private-key armour line. A value longer than 8,192 characters is
-  withheld unread. Every pattern is bounded so the check is linear in the value's length. This
+  `;`, `=` or `,`); or a PEM or PGP private-key armour line; or a bare token of a shape listed
+  below. A value longer than 8,192 characters is withheld unread. Every pattern is bounded so the check is linear in the value's length. This
   applies to trashed items exactly as to live ones. People store secrets in text fields
   (a "Secret Value" or "API Key" created visible), and metadata must never be able to print
   one; ordinary text values such as usernames, hosts and ids stay readable. `get_secret`
-  `custom.<name>` still reads the value, audited.
+  `custom.<name>` still reads the value, audited. The operator pages withhold the same fields
+  (ACT-2, ACT-5).
+
+  The bare tokens are a finite list; a token of any other shape is found only by its field's name
+  or a label in the value. Each counts only when no letter, digit, `_` or `-` comes before the
+  prefix and at least the given number of characters follow it, so the prefix alone, in a
+  sentence, in a placeholder or inside a longer word stays readable:
+
+  | Issuer       | Prefix and length                                                                                                                              |
+  | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+  | GitHub       | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` + 36; `github_pat_` + 40                                                                                |
+  | GitLab       | `glpat-`, `gldt-`, `glrt-` + 20                                                                                                                |
+  | `sk-` keys   | `sk-` + 32 letters or digits; `sk-proj-`, `sk-svcacct-`, `sk-admin-`, `sk-ant-`, `sk-or-` + 32                                                 |
+  | Slack        | `xoxa-`, `xoxb-`, `xoxe-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-` + 20                                                                             |
+  | AWS          | `AKIA`, `ASIA` + exactly 16 of `A`–`Z` and `2`–`7`                                                                                             |
+  | Google       | `AIza` + exactly 35; `GOCSPX-` + exactly 28                                                                                                    |
+  | Stripe       | `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `whsec_` + 24                                                                                  |
+  | SendGrid     | `SG.` + 22 + `.` + 43                                                                                                                          |
+  | Tailscale    | `tskey-api-`, `tskey-auth-`, `tskey-client-`, `tskey-scim-`, `tskey-webhook-` + 20                                                             |
+  | HubSpot      | `pat-na1-` + a UUID                                                                                                                            |
+  | Shopify      | `shpat_`, `shppa_` + 20                                                                                                                        |
+  | Registries   | `npm_` + 36; `pypi-` + 50; `hf_` + 34; `dckr_pat_` + 27                                                                                        |
+  | vaultgate    | `vg_ac_`, `vg_at_`, `vg_rt_` + 43                                                                                                              |
+  | Any (signed) | A JSON Web Token: three parts, the first two starting `eyJ`, the first decoding to a JSON object with a string `alg`, the signature 16 or more |
+
 - **MCP-10** Tool inputs that may contain a secret (`update_item.password` and the values in
   `update_item.set_fields`) are marked and
   excluded from logs and audit payloads.

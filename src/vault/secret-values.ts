@@ -6,10 +6,12 @@
  * shapes people paste into text fields: a `key=value` or `key: value` pair (ADO.NET, ODBC, JDBC,
  * PostgreSQL keyword strings, Azure storage, service-bus and SAS strings, URL query strings,
  * JSON, HTTP headers) with a secret-looking key and a non-empty value, an address with a password
- * in it (`scheme://user:password@host`, `user:password@host`, `user/password@host`), or a PEM
- * private key. Every pattern is bounded, so the scan stays linear in the length of the value.
+ * in it (`scheme://user:password@host`, `user:password@host`, `user/password@host`), a PEM or
+ * PGP private key, or a bare token of a listed shape (`secret-tokens.ts`). Every pattern is
+ * bounded, so the scan stays linear in the length of the value.
  */
 import { isSecretLookingName, nameWords } from './secret-names.ts';
+import { hasToken } from './secret-tokens.ts';
 
 /**
 Values longer than this are withheld unread: no credential-free metadata needs one, and it bounds
@@ -37,9 +39,10 @@ const ADDRESS_WITH_PASSWORD =
   /(?:(?<![a-z\d+.-])[a-z][a-z\d+.-]{0,31}:\/\/[^\s/@:;=,]{0,128}:[^\s/@]{1,256}|(?<![^\s:;=,])[^\s/@:;=,]{1,128}[:/][^\s/@:;=,]{1,256})@[a-z\d[]/i;
 
 /**
-The `BEGIN … PRIVATE KEY` armour line of a pasted PEM private key, OpenSSH and PKCS#8 alike.
+The `BEGIN … PRIVATE KEY` armour line of a pasted private key: OpenSSH and PKCS#8 alike, and
+PGP, whose line ends in `BLOCK`.
 */
-const PEM_PRIVATE_KEY = /-{5}BEGIN [A-Z ]{0,40}PRIVATE KEY-{5}/;
+const PRIVATE_KEY_ARMOUR = /-{5}BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-{5}/;
 
 /**
 Words that mark a pair's key as secret on top of the name rule: they sit in connection, SAS and
@@ -76,14 +79,15 @@ function hasSecretPair(value: string): boolean {
 }
 
 /**
-True when a text value embeds a credential: a secret-looking pair, an address with a password or
-a PEM private key.
+True when a text value embeds a credential: a secret-looking pair, an address with a password, a
+private key or a bare token.
 */
 export function isSecretLookingValue(value: string): boolean {
   return (
     value.length > MAX_SCANNED_LENGTH ||
     ADDRESS_WITH_PASSWORD.test(value) ||
-    PEM_PRIVATE_KEY.test(value) ||
+    PRIVATE_KEY_ARMOUR.test(value) ||
+    hasToken(value) ||
     hasSecretPair(value)
   );
 }

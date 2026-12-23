@@ -48,6 +48,7 @@ describe('isSecretLookingValue', () => {
     'Password = "x',
     `${armour('BEGIN OPENSSH PRIVATE KEY')}\nbWFkZS11cA==\n${armour('END OPENSSH PRIVATE KEY')}`,
     armour('BEGIN PRIVATE KEY'),
+    armour('BEGIN PGP PRIVATE KEY BLOCK'),
     'x'.repeat(8193),
   ])('MCP-18 treats %j as secret-looking', (value) => {
     expect(isSecretLookingValue(value)).toBe(true);
@@ -73,6 +74,8 @@ describe('isSecretLookingValue', () => {
     'mysql://root:@h',
     'Password=}',
     armour('BEGIN PUBLIC KEY'),
+    armour('BEGIN PGP PUBLIC KEY BLOCK'),
+    armour('BEGIN CERTIFICATE'),
     'x'.repeat(8192),
   ])('MCP-18 leaves %j readable', (value) => {
     expect(isSecretLookingValue(value)).toBe(false);

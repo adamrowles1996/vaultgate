@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Metadata tools withhold a text custom field that holds a bare access token with no label beside
+  it (MCP-18). The token shapes are a finite list in the specification; signed JSON Web Tokens
+  and PGP private keys are recognised too. `get_secret` `custom.<name>` still reads the value.
+- The operator pages apply the same rule: a text field that looks secret is named and never shown,
+  and an address with a login or a secret in it is drawn and offered without that part (ACT-2,
+  ACT-5).
+
 ## [0.1.0-rc.43] - 2026-12-23
 
 ### Security
