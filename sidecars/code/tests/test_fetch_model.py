@@ -148,22 +148,28 @@ def test_https_only(monkeypatch: pytest.MonkeyPatch) -> None:
     assert followed.full_url == "https://cdn.example/x"
 
 
+@pytest.mark.parametrize("sparse", [False, True])
 def test_the_command_line(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    sparse: bool,
 ) -> None:
     """ACT-113: `python3 -m vaultgate_code.fetch_model --dest DIR [--verify-only]`."""
     real = fetch_model.load_manifest()
     small = manifest()
-    monkeypatch.setattr(fetch_model, "load_manifest", lambda: small)
+    monkeypatch.setattr(fetch_model, "load_manifest", lambda *_args: small)
     served = Served()
     monkeypatch.setattr(fetch_model, "https_open", served)
     monkeypatch.setattr(fetch_model.fetch, "__defaults__", (None, served))
     dest = tmp_path / "model"
-    assert fetch_model.main(["--dest", str(dest), "--verify-only"]) == 1
+    args = ["--dest", str(dest), *(["--sparse"] if sparse else [])]
+    assert fetch_model.main([*args, "--verify-only"]) == 1
     assert "cannot be read" in capsys.readouterr().err
-    assert fetch_model.main(["--dest", str(dest)]) == 0
+    assert fetch_model.main(args) == 0
     assert f"minishlab/test-model@{'a' * 40} verified in {dest}" in capsys.readouterr().out
-    assert fetch_model.main(["--dest", str(dest), "--verify-only"]) == 0
+    assert fetch_model.main([*args, "--verify-only"]) == 0
     assert real.model == "minishlab/potion-code-16M-v2"
 
 

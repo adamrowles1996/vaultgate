@@ -74,7 +74,19 @@ def ordinary_environment(root: Path) -> dict[str, str]:
         for name, value in os.environ.items()
         if name not in dropped and not name.startswith(prefixes)
     }
-    return kept | {"HOME": str(home), "XDG_CACHE_HOME": str(cache)}
+    model = str(model_sparse_directory())
+    return kept | {
+        "HOME": str(home),
+        "XDG_CACHE_HOME": str(cache),
+        "SEMBLE_SPARSE_MODEL_NAME": model,
+    }
+
+
+def model_sparse_directory() -> Path:
+    """The independently loaded reference uses the same pinned sparse model files."""
+    from conftest import MODEL_DIR  # noqa: PLC0415 - the test suite's configured model directory
+
+    return MODEL_DIR.with_name(MODEL_DIR.name + "-sparse")
 
 
 def cases(trees: dict[str, Path]) -> dict[str, dict[str, Any]]:
@@ -158,11 +170,36 @@ def parity(
 
 
 def shape(results: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
-    """The fields compared, in order: path, lines, score, snippet."""
-    return [
+    """Compare every result field exactly, with a canonical order inside exact-score ties.
+
+    Semble 0.9.2 unions candidates in a hash set and sorts only by start line before scoring.
+    Separate interpreters can therefore order equal-score/equal-start-line docs differently.
+    Validate descending ranks first; only exact ties may be reordered, never near scores.
+    """
+    scores = [r["score"] for r in results]
+    assert scores == sorted(scores, reverse=True)
+    shaped = [
         (r["file_path"], r["start_line"], r["end_line"], r["score"], r.get("content"))
         for r in results
     ]
+    return sorted(shaped, key=lambda r: (-r[3], r[0], r[1], r[2]))
+
+
+def test_parity_only_normalises_exact_score_ties() -> None:
+    """Tie order may vary; a different path, span, snippet, score or rank must still fail."""
+    first = {"file_path": "a.md", "start_line": 1, "end_line": 3, "score": 0.5, "content": "a"}
+    second = first | {"file_path": "b.md", "content": "b"}
+    assert shape([first, second]) == shape([second, first])
+    for changed in (
+        {"file_path": "c.md"},
+        {"start_line": 2},
+        {"end_line": 4},
+        {"content": "different"},
+        {"score": 0.49999999999999994},
+    ):
+        assert shape([first, second]) != shape([first, second | changed])
+    with pytest.raises(AssertionError):
+        shape([first | {"score": 0.4}, second])
 
 
 def search(parity: Parity, indexes: list[str], content: list[str], **request: Any) -> Any:

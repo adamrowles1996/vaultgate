@@ -124,7 +124,7 @@ def test_a_variant_of_an_earlier_release_is_rebuilt_from_its_tree(
     assert search(restarted, "acme")["results"]
     rebuilt = meta_of(state, "acme")["variants"]
     assert set(rebuilt) == {"code"}
-    assert (rebuilt["code"]["index_format"], rebuilt["code"]["semble_grammars"]) == (2, "0.1.2")
+    assert (rebuilt["code"]["index_format"], rebuilt["code"]["semble_grammars"]) == (3, "0.1.2")
 
 
 def test_variants_missing_or_unrecorded_on_disk_are_dropped(
