@@ -32,10 +32,11 @@ const KEY_VALUE_PAIR =
 /**
 The key and `=` of a pair, wherever it starts. The scan above reads on from the end of each value,
 so it never sees a pair inside another pair's value, as in `https://host/#access_token=x` or
-`note: password=x`. Only `=` counts here: colons join the parts of ordinary names, such as
+`note: password=x`. The value is only looked at, never consumed, so a pair that starts right after
+another `=` is seen too. Only `=` counts here: colons join the parts of ordinary names, such as
 `urn:…:token-type:…`.
 */
-const EMBEDDED_PAIR = /([a-z][\w .-]{0,40}?)["']?\s{0,8}=\s{0,8}["'{]{0,2}[^\s;&,="'{}]/gi;
+const EMBEDDED_PAIR = /([a-z][\w .-]{0,40}?)["']?\s{0,8}=(?=\s{0,8}[="'{}]{0,8}[^\s;&,="'{}])/gi;
 
 /**
 An address carrying a password: `scheme://user:password@host` or the same with no scheme, where
