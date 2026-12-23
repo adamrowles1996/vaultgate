@@ -135,6 +135,21 @@ describe('secretFromItem', () => {
     );
   });
 
+  it('MCP-23 reads an address by its place in the summary, which leaves out an empty one', () => {
+    const login = raw(FIXTURE_IDS.login);
+    const held = ['https://one.example.com', null, 'https://svc:made-up@two.example.com'];
+    const withUris = itemSchema.parse({
+      ...login,
+      login: { ...login.login, uris: held.map((uri) => ({ match: null, uri })) },
+    });
+    const listed = summariseItem(withUris).login?.uris ?? [];
+    expect(listed).toStrictEqual([held[0], held[2]]);
+    expect(
+      [1, 2, 3].map((position) => secretFromItem(withUris, { kind: 'uri', position })),
+    ).toStrictEqual([...listed, undefined]);
+    expect(secretFromItem(raw(FIXTURE_IDS.card), { kind: 'uri', position: 1 })).toBeUndefined();
+  });
+
   it('returns undefined for absent, empty or foreign fields', () => {
     const login = raw(FIXTURE_IDS.login);
     expect(secretFromItem(login, { kind: 'card', field: 'number' })).toBeUndefined();

@@ -93,9 +93,8 @@ Design rules, in priority order:
   chosen item instead of typed: its login addresses and text custom fields (never a hidden one)
   are offered beside the address field, a host field taking the host and any port an address
   names, a URL field only an `http://` or `https://` URL. An address with a login in it, or that
-  looks secret by the rule of MCP-18, is offered as its safe part only (a web address without its
-  login, query and fragment, any other its host and port), and not at all when that part still
-  looks secret or its field is named like a secret. The chosen address is copied into the
+  looks secret by the rule of MCP-18, is offered as its safe part only (MCP-23), and not at all
+  when it has none or its field is named like a secret. The chosen address is copied into the
   destination when the target is saved, not linked: ACT-3 resolves and checks the saved address,
   and a later change to the item does not move the target. A save
   that carries both a typed address and a different chosen one is refused rather than resolved

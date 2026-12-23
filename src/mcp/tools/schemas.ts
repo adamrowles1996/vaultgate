@@ -5,9 +5,16 @@
  */
 import { z } from 'zod';
 
+import { shownAddresses } from '../../vault/addresses.ts';
 import { isRedactedField } from '../../vault/secret-fields.ts';
 
-import type { CustomFieldKind, ItemSummary, ItemType, VaultLockState } from '../../vault/client.ts';
+import type {
+  CustomFieldKind,
+  ItemSummary,
+  ItemType,
+  LoginSummary,
+  VaultLockState,
+} from '../../vault/client.ts';
 
 const ITEM_TYPES = [
   'login',
@@ -38,7 +45,19 @@ export const itemIdSchema = z
 
 const loginSummarySchema = z.strictObject({
   username: z.string().nullable(),
-  uris: z.array(z.string()),
+  uris: z
+    .array(z.string())
+    .describe(
+      'The login addresses. One with a login or a secret in it is given without that part, or ' +
+        'left out when no safe part remains; redacted_uris then names it.',
+    ),
+  redacted_uris: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Present only when part of an address was withheld: the get_secret field, such as ' +
+        '"login.uri.1", that reads each such address whole.',
+    ),
   has_password: z
     .boolean()
     .describe('True when a password is stored; the value is never included.'),
@@ -86,6 +105,17 @@ export const itemSummarySchema = z.strictObject({
 
 export type ItemSummaryOutput = z.output<typeof itemSummarySchema>;
 
+function toLoginOutput(login: LoginSummary): NonNullable<ItemSummaryOutput['login']> {
+  const { shown, withheld } = shownAddresses(login.uris);
+  return {
+    username: login.username,
+    uris: [...shown],
+    ...(withheld.length > 0 && { redacted_uris: [...withheld] }),
+    has_password: login.hasPassword,
+    has_totp: login.hasTotp,
+  };
+}
+
 export function toItemSummaryOutput(summary: ItemSummary): ItemSummaryOutput {
   return {
     id: summary.id,
@@ -97,15 +127,7 @@ export function toItemSummaryOutput(summary: ItemSummary): ItemSummaryOutput {
     favorite: summary.favorite,
     revision_date: summary.revisionDate,
     deleted_date: summary.deletedDate,
-    login:
-      summary.login === null
-        ? null
-        : {
-            username: summary.login.username,
-            uris: [...summary.login.uris],
-            has_password: summary.login.hasPassword,
-            has_totp: summary.login.hasTotp,
-          },
+    login: summary.login === null ? null : toLoginOutput(summary.login),
     has_notes: summary.hasNotes,
     custom_fields: summary.customFields.map((field) => {
       const isRedacted = isRedactedField(field);

@@ -6,7 +6,8 @@
  * shapes people paste into text fields: a `key=value` or `key: value` pair (ADO.NET, ODBC, JDBC,
  * PostgreSQL keyword strings, Azure storage, service-bus and SAS strings, URL query strings,
  * JSON, HTTP headers) with a secret-looking key and a non-empty value, an address with a password
- * in it (`scheme://user:password@host`, `user:password@host`, `user/password@host`), a PEM or
+ * in it (`scheme://user:password@host`, `//user:password@host`, `user:password@host`,
+ * `user/password@host`), a PEM or
  * PGP private key, or a bare token of a listed shape (`secret-tokens.ts`). Every pattern is
  * bounded, so the scan stays linear in the length of the value.
  */
@@ -29,14 +30,22 @@ const KEY_VALUE_PAIR =
   /([a-z][\w .-]{0,40}?)["']?\s{0,8}[=:]\s{0,8}("[^"]{0,512}"|'[^']{0,512}'|\{[^}]{0,512}\}|[^\s;&,][^\s;&?,"'}]{0,511})/gi;
 
 /**
-An address carrying a password: `scheme://user:password@host`, where the user may be empty and
-the password may hold `;`, `=` and `,` as RFC 3986 allows, or a
+The key and `=` of a pair, wherever it starts. The scan above reads on from the end of each value,
+so it never sees a pair inside another pair's value, as in `https://host/#access_token=x` or
+`note: password=x`. Only `=` counts here: colons join the parts of ordinary names, such as
+`urn:…:token-type:…`.
+*/
+const EMBEDDED_PAIR = /([a-z][\w .-]{0,40}?)["']?\s{0,8}=\s{0,8}["'{]{0,2}[^\s;&,="'{}]/gi;
+
+/**
+An address carrying a password: `scheme://user:password@host` or the same with no scheme, where
+the user may be empty and the password may hold `;`, `=` and `,` as RFC 3986 allows, or a
 bare `user:password@host` or `user/password@host` that starts the value or follows a space, `:`,
 `;`, `=` or `,` (so a URL path is never read as a user). Each branch has an anchored start and
 bounded parts, so no start position is retried from inside another.
 */
 const ADDRESS_WITH_PASSWORD =
-  /(?:(?<![a-z\d+.-])[a-z][a-z\d+.-]{0,31}:\/\/[^\s/@:;=,]{0,128}:[^\s/@]{1,256}|(?<![^\s:;=,])[^\s/@:;=,]{1,128}[:/][^\s/@:;=,]{1,256})@[a-z\d[]/i;
+  /(?:(?<![^\s:;=,"'(<])\/\/[^\s/@:;=,]{0,128}:[^\s/@]{1,256}|(?<![^\s:;=,])[^\s/@:;=,]{1,128}[:/][^\s/@:;=,]{1,256})@[a-z\d[]/i;
 
 /**
 The `BEGIN … PRIVATE KEY` armour line of a pasted private key: OpenSSH and PKCS#8 alike, and
@@ -72,6 +81,11 @@ function isSecretKey(key: string): boolean {
 function hasSecretPair(value: string): boolean {
   for (const [, key = '', raw = ''] of value.matchAll(KEY_VALUE_PAIR)) {
     if (raw.replaceAll(VALUE_WRAPPING, '').trim().length > 0 && isSecretKey(key)) {
+      return true;
+    }
+  }
+  for (const [, key = ''] of value.matchAll(EMBEDDED_PAIR)) {
+    if (isSecretKey(key)) {
       return true;
     }
   }

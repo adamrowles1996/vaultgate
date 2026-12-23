@@ -7,9 +7,9 @@
  * when the address carries one); a URL field takes an http:// or https://
  * URL as it stands.
  */
+import { isWebUrl, safeAddress, urlWithHost } from '../../vault/addresses.ts';
 import { isSecretLookingName } from '../../vault/secret-names.ts';
 
-import { isWebUrl, safeAddress, urlWithHost } from './address-text.ts';
 import { fieldName, type FormValues } from './form-values.ts';
 
 import type { ConnectorForm, FieldDescriptor } from './descriptors.ts';
