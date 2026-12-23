@@ -145,7 +145,7 @@ join this surface only on a deployment that enables the layer, for tokens with a
   | Stripe       | `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `whsec_` + 24                                                                                  |
   | SendGrid     | `SG.` + 22 + `.` + 43                                                                                                                          |
   | Tailscale    | `tskey-api-`, `tskey-auth-`, `tskey-client-`, `tskey-scim-`, `tskey-webhook-` + 20                                                             |
-  | HubSpot      | `pat-na1-` + a UUID                                                                                                                            |
+  | HubSpot      | `pat-eu1-`, `pat-na1-` + a UUID                                                                                                                |
   | Shopify      | `shpat_`, `shppa_` + 20                                                                                                                        |
   | Registries   | `npm_` + 36; `pypi-` + 50; `hf_` + 34; `dckr_pat_` + 27                                                                                        |
   | vaultgate    | `vg_ac_`, `vg_at_`, `vg_rt_` + 43                                                                                                              |

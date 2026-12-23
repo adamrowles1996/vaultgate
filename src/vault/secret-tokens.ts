@@ -34,8 +34,9 @@ const TOKEN_PATTERNS: readonly RegExp[] = [
   /(?<![\w-])SG\.[\w-]{22}\.[\w-]{43}/,
   // Tailscale.
   /(?<![\w-])tskey-(?:api|auth|client|scim|webhook)-[\w-]{20}/,
-  // HubSpot private apps: a region, then a UUID.
-  /(?<![\w-])pat-na1-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/,
+  // HubSpot private apps: a region, then a UUID. HubSpot documents `na1`; the source for `eu1` is
+  // posts on its community forum.
+  /(?<![\w-])pat-(?:eu|na)1-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/,
   // Shopify Admin API and delegate access tokens.
   /(?<![\w-])shp(?:at|pa)_[A-Za-z\d]{20}/,
   // Package and model registries.
