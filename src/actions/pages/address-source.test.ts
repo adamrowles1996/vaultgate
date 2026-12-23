@@ -80,6 +80,23 @@ describe('an address from the vault item', () => {
     ]);
   });
 
+  it('ACT-2 offers only the safe part of an address that looks secret, once, and no field named like a secret', () => {
+    const offered = addressCandidates(
+      item(
+        ['https://svc:made-up@db.example.com/', 'https://db.example.com/?code=made-up'],
+        [
+          ['Password', 'db.example.com'],
+          ['dsn', 'Server=db.example.com;Password=made-up;'],
+          ['host', 'db.example.com'],
+        ],
+      ),
+    );
+    expect(offered).toStrictEqual([
+      { value: 'https://db.example.com/', source: 'address 1' },
+      { value: 'db.example.com', source: 'field host' },
+    ]);
+  });
+
   it('ACT-2 copies the chosen address into the destination, its port with it', () => {
     const sql = formOf('sql');
     const copied = applyAddress(
@@ -114,11 +131,11 @@ describe('an address from the vault item', () => {
   it('ACT-2 refuses a choice that fits no address, and a typed address that differs from the chosen one', () => {
     expect(
       applyAddress(formOf('sql'), values({ address_from: 'not a host!' })).problems,
-    ).toStrictEqual(['destination.host: the vault item\'s address "not a host!" names no host']);
+    ).toStrictEqual(['destination.host: the address chosen from the vault item names no host']);
     expect(
       applyAddress(formOf('http'), values({ address_from: 'db:1433' })).problems,
     ).toStrictEqual([
-      'destination.base_url: the vault item\'s address "db:1433" is not an http:// or https:// URL',
+      'destination.base_url: the address chosen from the vault item is not an http:// or https:// URL',
     ]);
     const both = values({
       address_from: 'db.example.com',
