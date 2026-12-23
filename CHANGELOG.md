@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
   Refresh the affected transitive Azure authentication and version parsing
   dependencies in the runtime lockfile.
 
+### Changed
+
+- Improve MCP transport compatibility.
+
 ## [0.1.0-rc.42] - 2026-12-21
 
 ### Security
