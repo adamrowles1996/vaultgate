@@ -89,12 +89,23 @@ def test_forget_lets_the_next_caller_start_afresh() -> None:
 
 def test_a_cancelled_build_never_starts_a_child(tmp_path: Path) -> None:
     """ACT-107: a build whose snapshot was deleted while it queued for a slot does not start."""
-    runner = Runner("/model", 1, childtargets.sleep_forever)
+    rooms: list[int] = []
+    runner = Runner("/model", 1, childtargets.sleep_forever, lambda: rooms.append(1))
     cancel = threading.Event()
     cancel.set()
     with pytest.raises(Abandoned):
         runner.build(str(tmp_path), str(tmp_path / "out"), ["code"], 60, cancel)
-    assert runner.running == 0
+    assert (runner.running, rooms) == (0, [])
+
+
+def test_room_is_made_once_a_build_has_its_slot(tmp_path: Path) -> None:
+    """ACT-107: memory is freed just before the child starts, once for each child."""
+    running: list[int] = []
+    runner = Runner("/model", 1, childtargets.exit_silently, lambda: running.append(runner.running))
+    for _ in range(2):
+        with pytest.raises(ApiError):
+            runner.build(str(tmp_path), str(tmp_path / "out"), ["code"], 60, threading.Event())
+    assert running == [0, 0]
 
 
 def test_stop_kills_running_children(tmp_path: Path) -> None:

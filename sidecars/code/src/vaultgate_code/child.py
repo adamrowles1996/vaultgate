@@ -6,12 +6,13 @@ import os
 from collections.abc import Sequence
 from multiprocessing.connection import Connection
 
-from vaultgate_code import engine, guard
+from vaultgate_code import engine, guard, headroom
 
 
 def main(tree: str, out: str, content: Sequence[str], model_dir: str, results: Connection) -> None:
     """Build the variant of `tree` for `content` into `out` and send the counts to the parent."""
     silence()
+    headroom.volunteer()
     guard.install()
     try:
         engine.use_model(model_dir)

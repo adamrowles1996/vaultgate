@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `code_read` of a ref the call names no longer builds a search index for that commit, so it
+  answers sooner; a later search of the ref builds the index it needs.
+
+### Fixed
+
+- A code index build that passes the sidecar's memory limit fails alone instead of stopping the
+  sidecar: loaded indexes are dropped before a build, the build's process is the one the kernel
+  kills, and the systemd unit sets `OOMPolicy=continue`.
+- A code search over several repositories that would not fit in the sidecar's memory answers
+  `search_too_large` instead of running out of memory.
+
 ## [0.1.0-rc.44] - 2026-12-23
 
 ### Security

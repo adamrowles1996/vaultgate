@@ -99,9 +99,10 @@ def make_service(
     def factory(**options: Any) -> Service:
         clock = options.pop("clock", Clock())
         trim = options.pop("trim", lambda: None)
+        free_bytes = options.pop("free_bytes", lambda: None)
         state = options.pop("state", tmp_path / "state")
         config = config_for(state, model_dir, grammars_dir, **options)
-        service = Service(config, manifest, bundle, clock, trim)
+        service = Service(config, manifest, bundle, clock, trim, free_bytes)
         service.store.reconcile()
         made.append(service)
         return service

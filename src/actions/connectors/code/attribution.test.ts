@@ -86,6 +86,15 @@ describe('errors of one repository of several (ACT-110, ACT-112)', () => {
     ]);
   });
 
+  it('ACT-112 repositories too large to merge in the sidecar’s memory are search_too_large, naming them all', async () => {
+    const { code } = await twoRepositories({ main: SHA.main });
+    code.sidecar.script('search', refusal(422, { error: 'search_too_large' }));
+    expect(errorOf(await both(code))).toStrictEqual([
+      'search_too_large',
+      { repo: 'widgets,gadgets' },
+    ]);
+  });
+
   it('ACT-108 ACT-112 snapshot_missing forgets only the snapshot it names: another repository still answers stale', async () => {
     const references = { main: SHA.main };
     const { code, key } = await twoRepositories(references);

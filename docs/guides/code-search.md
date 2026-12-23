@@ -148,6 +148,12 @@ vaultgate adds `ref`, `code_read`, the `paths` and `languages` filters, and each
   1 GiB of loaded indexes in memory, least recently used out first
   ([the sidecar's README](../../sidecars/code/README.md)). A sidecar that loses its storage loses
   only the time to rebuild.
+- **When memory runs short**, a build that does not fit fails alone (`build_failed` on the
+  Index card), and a search over several repositories that would not fit answers
+  `search_too_large`: search them one at a time, or raise the sidecar's memory limit. Loaded
+  indexes are dropped while a build runs, so the first search after one is slower.
+- **`code_read` of a ref the call names** copies that commit's files and builds no index; a search
+  of the same ref builds the index when it is first asked for.
 - **Audit**: every call is recorded per repository with its query, path and lines, and every
   build as `actions.code_index_built` or `actions.code_index_failed` with its commit, trigger,
   counts and duration. No file content is ever recorded.
