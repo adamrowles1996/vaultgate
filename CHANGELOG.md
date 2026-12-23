@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.44] - 2026-12-23
+
 ### Security
 
 - Metadata tools withhold a text custom field that holds a bare access token with no label beside
@@ -801,7 +803,8 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.43...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.44...HEAD
+[0.1.0-rc.44]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.43...v0.1.0-rc.44
 [0.1.0-rc.43]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.42...v0.1.0-rc.43
 [0.1.0-rc.42]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.41...v0.1.0-rc.42
 [0.1.0-rc.41]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.40...v0.1.0-rc.41
