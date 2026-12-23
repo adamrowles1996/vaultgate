@@ -5,9 +5,8 @@
  * custom field show their value, unless the metadata tools would withhold it
  * (MCP-18) or it is a URL with a login in it.
  */
+import { hasLogin } from '../../vault/addresses.ts';
 import { isRedactedField } from '../../vault/secret-fields.ts';
-
-import { hasLogin } from './address-text.ts';
 
 import type { FieldPicker } from './descriptors.ts';
 import type { CustomFieldSummary, ItemSummary, LoginSummary } from '../../vault/client.ts';

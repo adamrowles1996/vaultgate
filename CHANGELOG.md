@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
 - The operator pages apply the same rule: a text field that looks secret is named and never shown,
   and an address with a login or a secret in it is drawn and offered without that part (ACT-2,
   ACT-5).
+- Metadata tools return a login address that has a login or a secret in it without that part, and
+  name it in `redacted_uris` (MCP-23). `get_secret` reads the whole address as `login.uri.<n>`.
+- A password in an address with no scheme, and a `key=value` secret inside another value, such as
+  after the `#` of a URL, are now recognised (MCP-18).
 
 ## [0.1.0-rc.43] - 2026-12-23
 

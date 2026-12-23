@@ -24,21 +24,21 @@
 All tools declare `inputSchema` and `outputSchema` with zod; every result also carries a
 human-readable `content` text. Names are stable API.
 
-| Tool                      | Scope            | Purpose                                                                                                                                                                                               |
-| ------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vault_status`            | `vault:read`     | Server URL, account e-mail (masked), lock state, last sync time, item count.                                                                                                                          |
-| `search_items`            | `vault:read`     | Full-text search with optional `type`, `folder_id`, `collection_id`, `url`, `include_trash`; pages of 100 (MCP-21); returns id, name, type, username, URIs, folder, favourite, revision date.         |
-| `get_item`                | `vault:read`     | One item's metadata. Secret fields are reported as `{ present: true }`, never their value.                                                                                                            |
-| `list_folders`            | `vault:read`     | Folder ids and names.                                                                                                                                                                                 |
-| `list_collections`        | `vault:read`     | Collection ids, names and organisation ids.                                                                                                                                                           |
-| `get_secret`              | `vault:reveal`   | The value of exactly one secret field: `password`, `totp` (current code + seconds remaining), `notes`, `card.number`, `card.code`, `identity.*`, `sshKey.privateKey`, or a named hidden custom field. |
-| `generate_password`       | `vault:generate` | Random password with length and character-class options; nothing is stored.                                                                                                                           |
-| `generate_passphrase`     | `vault:generate` | Diceware-style passphrase with word count and separator options.                                                                                                                                      |
-| `create_item`             | `vault:write`    | Create a login or secure note. Accepts an optional `generate_password: true` to have vaultgate fill the password without the agent ever seeing it, and an optional `collection_id` (MCP-19).          |
-| `update_item`             | `vault:write`    | Partial update of name, username, URIs, notes, folder, favourite and custom fields (MCP-17); `password` only via `generate_password: true` or explicit value with `vault:reveal` also held.           |
-| `move_item_to_collection` | `vault:write`    | Move an item from the account's own vault into an organisation collection (MCP-20).                                                                                                                   |
-| `trash_item`              | `vault:write`    | Soft delete (moves to trash). There is no permanent delete tool.                                                                                                                                      |
-| `create_folder`           | `vault:write`    | Create a folder.                                                                                                                                                                                      |
+| Tool                      | Scope            | Purpose                                                                                                                                                                                                                         |
+| ------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vault_status`            | `vault:read`     | Server URL, account e-mail (masked), lock state, last sync time, item count.                                                                                                                                                    |
+| `search_items`            | `vault:read`     | Full-text search with optional `type`, `folder_id`, `collection_id`, `url`, `include_trash`; pages of 100 (MCP-21); returns id, name, type, username, URIs, folder, favourite, revision date.                                   |
+| `get_item`                | `vault:read`     | One item's metadata. Secret fields are reported as `{ present: true }`, never their value.                                                                                                                                      |
+| `list_folders`            | `vault:read`     | Folder ids and names.                                                                                                                                                                                                           |
+| `list_collections`        | `vault:read`     | Collection ids, names and organisation ids.                                                                                                                                                                                     |
+| `get_secret`              | `vault:reveal`   | The value of exactly one secret field: `password`, `totp` (current code + seconds remaining), `notes`, `card.number`, `card.code`, `identity.*`, `sshKey.privateKey`, `login.uri.<n>` (MCP-23), or a named hidden custom field. |
+| `generate_password`       | `vault:generate` | Random password with length and character-class options; nothing is stored.                                                                                                                                                     |
+| `generate_passphrase`     | `vault:generate` | Diceware-style passphrase with word count and separator options.                                                                                                                                                                |
+| `create_item`             | `vault:write`    | Create a login or secure note. Accepts an optional `generate_password: true` to have vaultgate fill the password without the agent ever seeing it, and an optional `collection_id` (MCP-19).                                    |
+| `update_item`             | `vault:write`    | Partial update of name, username, URIs, notes, folder, favourite and custom fields (MCP-17); `password` only via `generate_password: true` or explicit value with `vault:reveal` also held.                                     |
+| `move_item_to_collection` | `vault:write`    | Move an item from the account's own vault into an organisation collection (MCP-20).                                                                                                                                             |
+| `trash_item`              | `vault:write`    | Soft delete (moves to trash). There is no permanent delete tool.                                                                                                                                                                |
+| `create_folder`           | `vault:write`    | Create a folder.                                                                                                                                                                                                                |
 
 The actions tools (`actions_list_targets` and the connector tools) live in section 13 (13.6) and
 join this surface only on a deployment that enables the layer, for tokens with an `actions:*` scope.
@@ -107,6 +107,15 @@ join this surface only on a deployment that enables the layer, for tokens with a
   structurally incapable of carrying them (no free-form pass-through of vault objects), and
   contract tests assert that a fixture item full of canary strings yields no canary in any
   non-`get_secret` result.
+- **MCP-23** A login address that carries a login, or that looks secret by the value rule of
+  MCP-18, MUST NOT be returned whole by any tool but `get_secret`. `login.uris` gives its safe
+  part instead (a web address without its login, query and fragment, any other its host and port),
+  or leaves it out when that part still looks secret or cannot be told apart. `login.redacted_uris`
+  then lists the `get_secret` field of each such address, `login.uri.<n>`, counted from 1 in the
+  item's own order; the key is absent when nothing was withheld. `get_secret` reads any address of
+  the item by that name, audited. `update_item` replaces the whole list, so a client reads a
+  withheld address before it writes the list back. The operator pages draw the same safe part
+  (ACT-2, ACT-5).
 - **MCP-18** A text custom field whose name looks like it holds a secret is treated as one by
   every tool but `get_secret`: its value is withheld (`value: null`, `redacted: true`) wherever
   an item summary carries custom fields, and `get_item` lists its name under
@@ -118,8 +127,10 @@ join this surface only on a deployment that enables the layer, for tokens with a
   (connection, PostgreSQL keyword, SAS and query strings, JSON, HTTP headers; a bare value ends
   at whitespace, `;`, `&`, `?` or `,`) whose key looks secret by the rule above, or has `pass`,
   `sig`, `signature`, `sas`, `auth`, `authorization`, `bearer` or `code` as a word, and whose
-  value is non-empty once quotes and braces are dropped; or an address with a password in it
-  (`scheme://user:password@host`, whose password may hold `;`, `=` and `,`, or
+  value is non-empty once quotes and braces are dropped (a `key=value` pair counts wherever it
+  starts, inside another pair's value or after the `#` of a URL included); or an address with a
+  password in it (`scheme://user:password@host`, with or without the scheme, whose password may
+  hold `;`, `=` and `,`, or
   `user:password@host` and `user/password@host` at the start of the value or after a space, `:`,
   `;`, `=` or `,`); or a PEM or PGP private-key armour line; or a bare token of a shape listed
   below. A value longer than 8,192 characters is withheld unread. Every pattern is bounded so the check is linear in the value's length. This

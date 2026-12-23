@@ -25,6 +25,8 @@ const FIELDS: readonly CustomFieldSummary[] = [
 const URIS: readonly string[] = [
   `svc:${CANARY}@db.example.com:5432`,
   `https://svc:${CANARY}@app.example.com/login?code=${CANARY}`,
+  `//svc:${CANARY}@files.example.com/x`,
+  `https://sso.example.com/cb#access_token=${CANARY}`,
 ];
 
 function plantedVault(): InMemoryVaultClient {

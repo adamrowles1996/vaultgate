@@ -7,8 +7,8 @@
 import { icon, type IconName } from '../../identity/pages/icons.ts';
 import { type Html, html } from '../../identity/pages/template.ts';
 import { fieldChip, sealed } from '../../identity/pages/ui.ts';
+import { addressLabel } from '../../vault/addresses.ts';
 
-import { addressLabel } from './address-text.ts';
 import { itemFields } from './item-fields.ts';
 
 import type { ItemSummary, ItemType } from '../../vault/client.ts';
