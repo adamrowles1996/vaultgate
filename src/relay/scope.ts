@@ -25,7 +25,8 @@ export interface RelayScope {
 
 export type Resolution =
   | { readonly kind: 'one'; readonly item: ItemSummary }
-  | { readonly kind: 'none' }
+  // For the audit log alone: the reply never says that other items matched.
+  | { readonly kind: 'none'; readonly reason: 'not_found' | 'other_name' }
   | { readonly kind: 'many'; readonly ids: readonly string[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,9 +66,10 @@ export function isInScope(scope: RelayScope, item: ItemSummary): boolean {
 }
 
 /**
- * RELAY-6: the in-scope items a term names. A UUID reads that one item; any
- * other term is the vault's own search (name, username, URI), filtered to
- * the scope.
+ * RELAY-6: the in-scope items a term finds. A UUID reads that one item; any
+ * other term is the vault's own search, filtered to the scope. The search
+ * looks beyond names (usernames, URIs, notes), so `resolveOne` decides which
+ * match, if any, is the item a lookup asked for.
  */
 export async function findInScope(
   vault: VaultClient,
@@ -94,22 +96,21 @@ export async function findInScope(
 }
 
 /**
- * RELAY-6: one match answers; several answer the one whose name is the term
- * (ignoring case and surrounding space) when exactly one is, so a caller is
- * not sent to the list route, which would reveal every candidate.
+ * RELAY-6: the item a term names. The vault's search is loose, so a match
+ * answers only when its name is the term (ignoring case and surrounding
+ * space), however few matches there are: a lone match with another name is a
+ * different item, and its secret must never answer for the one asked for.
  */
 export function resolveOne(term: string, matches: readonly ItemSummary[]): Resolution {
-  const [first] = matches;
-  if (first === undefined) {
-    return { kind: 'none' };
-  }
-  if (matches.length === 1) {
-    return { kind: 'one', item: first };
-  }
   const wanted = term.trim().toLowerCase();
-  const exact = matches.filter((item) => item.name.trim().toLowerCase() === wanted);
-  const [only] = exact;
-  return only !== undefined && exact.length === 1
-    ? { kind: 'one', item: only }
-    : { kind: 'many', ids: matches.map((item) => item.id) };
+  const named = UUID.test(term)
+    ? matches
+    : matches.filter((item) => item.name.trim().toLowerCase() === wanted);
+  const [first, second] = named;
+  if (first === undefined) {
+    return { kind: 'none', reason: matches.length === 0 ? 'not_found' : 'other_name' };
+  }
+  return second === undefined
+    ? { kind: 'one', item: first }
+    : { kind: 'many', ids: named.map((item) => item.id) };
 }

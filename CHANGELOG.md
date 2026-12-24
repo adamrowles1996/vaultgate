@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
+  vault's search is loose, and a single match used to answer whatever it was called, so a caller
+  could receive a different item's secret. Part of a name, a username or an address is now
+  `Not found.`; ids and the list routes are unchanged. **Before upgrading**, change any script that
+  looks an item up by part of its name to the whole name or the id.
+- The audit log records a relay lookup whose search found only items with another name as
+  `other_name` (RELAY-8).
+
 ## [0.1.0-rc.45] - 2026-12-23
 
 ### Changed
