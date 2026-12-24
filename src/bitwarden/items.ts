@@ -113,7 +113,11 @@ export function newItemBody(item: NewItem): Record<string, unknown> {
     name: item.name,
     notes: item.notes ?? null,
     favorite: item.favorite ?? false,
-    fields: [],
+    fields: (item.customFields ?? []).map(({ name, value }) => ({
+      name,
+      value,
+      type: FIELD_TYPES.hidden,
+    })),
     reprompt: 0,
   };
   return item.type === 'login'

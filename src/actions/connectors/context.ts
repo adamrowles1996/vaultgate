@@ -100,6 +100,10 @@ export interface RunContext<Destination, Credential, Policy> extends TargetDocum
   readonly outputLimit: OutputLimit;
   readonly logger: Logger;
   /**
+  Internal sensitive request. The HTTP connector must send it on the exact authorized path once.
+  */
+  readonly sensitive?: true;
+  /**
   ACT-131, ACT-132: the caller tag; `sql` hands it to the database, every other connector ignores it.
   */
   readonly callerTag?: string | undefined;

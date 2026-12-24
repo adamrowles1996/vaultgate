@@ -96,6 +96,8 @@ describe('relay list route', () => {
     });
     expect(harness.audit.events.at(-1)?.details).toStrictEqual({
       node: 'sandbox-1.example.ts.net',
+      nodeId: 'n-test-node',
+      sessionId: 'fixture',
       results: 0,
       term: 'payroll',
     });

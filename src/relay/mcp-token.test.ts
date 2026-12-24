@@ -51,7 +51,7 @@ describe('relay /mcp/token', () => {
     const response = await post(harness);
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({ success: true, data: TOKEN });
-    expect(callers).toStrictEqual([{ node: PEER.node, ip: PEER_ADDRESS }]);
+    expect(callers).toStrictEqual([{ node: PEER.node, ip: PEER_ADDRESS, stableId: PEER.nodeId }]);
     const get = await harness.app.request('/mcp/token', { headers: { host: RELAY_HOST } });
     expect(get.status).toBe(404);
     expect(callers).toHaveLength(1);
@@ -81,7 +81,12 @@ describe('relay /mcp/token', () => {
         clientId: undefined,
         tokenPrefix: undefined,
         ip: PEER_ADDRESS,
-        details: { node: PEER.node, reason: 'no_consent' },
+        details: {
+          node: PEER.node,
+          nodeId: PEER.nodeId,
+          sessionId: 'fixture',
+          reason: 'no_consent',
+        },
       },
     ]);
   });
@@ -97,7 +102,7 @@ describe('relay /mcp/token', () => {
         clientId: 'client-a',
         tokenPrefix: 'aabbccdd0011',
         ip: PEER_ADDRESS,
-        details: { node: PEER.node },
+        details: { node: PEER.node, nodeId: PEER.nodeId, sessionId: 'fixture' },
       },
     ]);
     expect(JSON.stringify(harness.audit.events)).not.toContain(TOKEN.access_token);

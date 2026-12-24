@@ -8,6 +8,7 @@
  */
 import { Hono, type Context } from 'hono';
 
+import { registrationAuditIdentity } from '../auth/relay-audit-registration.ts';
 import { createRateLimiter, type RateLimiter } from '../net/rate-limit.ts';
 
 import {
@@ -22,14 +23,17 @@ import {
 } from './handlers.ts';
 import { SCALAR_KINDS, type ScalarKind } from './item-body.ts';
 import { handleMcpToken, type IssueMcpToken } from './mcp-token.ts';
+import { addMintRoutes } from './mint-routes.ts';
 import { failure, FORBIDDEN, type RelayReply, UNKNOWN_ROUTE } from './responses.ts';
 import { admissionProblem, type WhoIs, type TailnetPeer } from './whois.ts';
 
+import type { RelayApp, RelayEnvironment, RelayMint } from './types.ts';
 import type { RelayRegistrations } from '../auth/relay-registration.ts';
 import type { RelayListen } from '../config/relay.ts';
 import type { Logger } from '../logger.ts';
 
 export interface RelayAppDependencies extends HandlerDependencies {
+  readonly mint?: RelayMint;
   readonly registrations: RelayRegistrations;
   readonly listen: RelayListen;
   readonly tags: readonly string[];
@@ -46,11 +50,7 @@ export interface RelayAppDependencies extends HandlerDependencies {
   readonly issueMcpToken?: IssueMcpToken | undefined;
 }
 
-interface RelayEnvironment {
-  readonly Variables: { caller: Caller };
-}
-
-export type RelayApp = Hono<RelayEnvironment>;
+export type { RelayApp } from './types.ts';
 
 /**
 RELAY-9: requests per minute one node may make.
@@ -92,12 +92,16 @@ function registeredCaller(
   peer: TailnetPeer,
   address: string,
 ): Caller | Refusal {
-  const caller = { node: peer.node, ip: address };
+  const caller = {
+    node: peer.node,
+    ip: address,
+    ...(peer.nodeId !== undefined && { stableId: peer.nodeId }),
+  };
   const registered = dependencies.registrations.find(peer.nodeId, dependencies.now());
   if ('registration' in registered) {
     return dependencies.registrations.mode === 'enforce'
       ? { ...caller, registration: registered.registration }
-      : caller;
+      : { ...caller, auditRegistration: registrationAuditIdentity(registered.registration) };
   }
   if (dependencies.registrations.mode === 'enforce') {
     return { reason: registered.problem, ip: address, node: peer.node };
@@ -242,6 +246,7 @@ export function createRelayApp(dependencies: RelayAppDependencies): RelayApp {
     return send(context, await handleScalar(dependencies, context.var.caller, kind, term));
   });
   addMcpTokenRoute(app, dependencies);
+  addMintRoutes(app, dependencies.mint, dependencies.audit, dependencies.logger);
   app.notFound((context) => send(context, UNKNOWN_ROUTE));
   app.onError((error, context) => {
     dependencies.logger.error({ err: error }, 'relay request failed');

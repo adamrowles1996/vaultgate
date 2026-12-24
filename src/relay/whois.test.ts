@@ -33,6 +33,11 @@ const NEVER_ANSWERS: LocalHttp = async (request) =>
   });
 
 describe('createWhoIs', () => {
+  it('RELAY-24 preserves the stable node identity for separately granted mint writes', async () => {
+    const http = answering(200, node({ StableID: 'nTestStable', Tags: ['tag:sandbox'] }));
+    const peer = await createWhoIs(http)('100.64.0.20');
+    expect(peer?.nodeId).toBe('nTestStable');
+  });
   it('RELAY-19 reads StableID independently of names and numeric ids', async () => {
     const http = answering(200, node({ StableID: 'n-stable', ID: 7 }));
     const peer = await createWhoIs(http)('100.64.0.20');

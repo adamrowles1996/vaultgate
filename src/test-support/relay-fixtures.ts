@@ -15,6 +15,7 @@ import type { StoredItem } from './vault-fixture.ts';
 import type { AuditEvent, AuditSink } from '../audit/event.ts';
 import type { RelayRegistrations } from '../auth/relay-registration.ts';
 import type { IssueMcpToken } from '../relay/mcp-token.ts';
+import type { RelayMint } from '../relay/types.ts';
 import type { TailnetPeer, WhoIs } from '../relay/whois.ts';
 import type { ItemSummary } from '../vault/client.ts';
 
@@ -164,6 +165,7 @@ export interface RelayHarness {
 }
 
 export interface RelayHarnessOptions {
+  readonly mint?: RelayMint;
   readonly tags?: readonly string[];
   readonly registrations?: RelayRegistrations;
   readonly whoIs?: WhoIs;
@@ -214,6 +216,7 @@ export function relayHarness(options: RelayHarnessOptions = {}): RelayHarness {
     logger,
     now: () => nowMs,
     issueMcpToken: options.issueMcpToken,
+    mint: options.mint,
   });
   return {
     app,

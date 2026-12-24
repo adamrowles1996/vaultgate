@@ -49,8 +49,8 @@ const WHOIS_TIMEOUT_MS = 2000;
 const MAX_WHOIS_BYTES = 256 * 1024;
 
 const nodeSchema = z.object({
-  StableID: z.string().min(1).optional(),
   Name: z.string().min(1),
+  StableID: z.string().min(1).optional(),
   Tags: z.array(z.string()).nullish(),
   Addresses: z.array(z.string()).min(1),
   AllowedIPs: z.array(z.string()).nullish(),

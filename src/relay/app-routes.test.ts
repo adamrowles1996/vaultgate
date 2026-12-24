@@ -60,7 +60,7 @@ describe('relay item routes', () => {
         itemId: RELAY_ID.database,
         field: undefined,
         ip: '100.64.0.20',
-        details: { node: 'sandbox-1.example.ts.net' },
+        details: { node: 'sandbox-1.example.ts.net', nodeId: 'n-test-node', sessionId: 'fixture' },
       },
     ]);
   });
@@ -147,6 +147,8 @@ describe('relay item routes', () => {
     expect(message.split('\n').slice(1)).toStrictEqual([RELAY_ID.twin, RELAY_ID.twinCopy]);
     expect(harness.audit.events.at(-1)?.details).toStrictEqual({
       node: 'sandbox-1.example.ts.net',
+      nodeId: 'n-test-node',
+      sessionId: 'fixture',
       reason: 'ambiguous',
       term: 'twin',
     });

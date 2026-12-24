@@ -92,6 +92,8 @@ const baseEnvironmentSchema = z.object({
   VAULTGATE_RELAY_ALL_ITEMS: booleanSchema('false'),
   VAULTGATE_RELAY_TAILSCALE_SOCKET: z.string().startsWith('/').default(DEFAULT_TAILSCALE_SOCKET),
   VAULTGATE_RELAY_MCP_CLIENT: relayMcpClientSchema,
+  // Exact operator-owned one-shot templates; absence leaves mint routes disabled.
+  VAULTGATE_MINT_REGISTRY_FILE: z.string().startsWith('/').optional(),
   VAULTGATE_RELAY_REGISTRATION_MODE: z.enum(['log-only', 'enforce']).default('enforce'),
   VAULTGATE_RELAY_REGISTRATIONS_FILE: z.string().startsWith('/').optional(),
 });

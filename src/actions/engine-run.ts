@@ -209,6 +209,7 @@ export interface ConnectorCall {
   readonly credential: Credential;
   readonly pinned: readonly PinnedEndpoint[];
   readonly support: RunSupport;
+  readonly sensitive?: true;
   /**
   ACT-131: the caller's tag, passed to the connector as it is.
   */
@@ -251,7 +252,11 @@ export async function runConnector(
         return credential.scrub.guardBytes;
       },
     },
-    logger: dependencies.logger,
+    logger:
+      call.sensitive === true
+        ? dependencies.logger.child({}, { level: 'silent' })
+        : dependencies.logger,
+    ...(call.sensitive === true && { sensitive: call.sensitive }),
     callerTag: call.callerTag,
   };
   const startedAt = now();

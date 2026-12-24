@@ -69,6 +69,9 @@ function auditOutcome(outcome: ActionOutcome): AuditOutcome {
 }
 
 function scrubbedArguments(facts: CallFacts): unknown {
+  if (facts.invocation.sensitive === true) {
+    return { redacted: true };
+  }
   return facts.scrub === undefined
     ? facts.invocation.arguments
     : facts.scrub.deep(facts.invocation.arguments);
@@ -78,6 +81,9 @@ function scrubbedArguments(facts: CallFacts): unknown {
 ACT-61: the classification can be the agent's own text (the command of an any-command `ssh` target).
 */
 function scrubbedClassification(facts: CallFacts): string | undefined {
+  if (facts.invocation.sensitive === true) {
+    return undefined;
+  }
   const classification = facts.description?.classification;
   const scrub = facts.scrub;
   return classification === undefined || scrub === undefined
@@ -86,6 +92,9 @@ function scrubbedClassification(facts: CallFacts): string | undefined {
 }
 
 function scrubbedError(facts: CallFacts, error: ActionError): ActionError {
+  if (facts.invocation.sensitive === true) {
+    return new ActionError(error.code);
+  }
   return facts.scrub === undefined || error.detail === undefined
     ? error
     : new ActionError(error.code, facts.scrub.deep(error.detail));

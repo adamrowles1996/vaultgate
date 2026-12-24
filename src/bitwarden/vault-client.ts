@@ -32,6 +32,7 @@ import { createFolder, createItem, moveItem, trashItem, updateItem } from './wri
 import type { Clock } from './clock.ts';
 import type {
   Collection,
+  CreateItemOptions,
   Folder,
   ItemPatch,
   ItemSummary,
@@ -251,8 +252,8 @@ export class BwServeVaultClient implements VaultClient {
     );
   }
 
-  createItem(item: NewItem): VaultResult<ItemSummary> {
-    return createItem({ api: this.#api, clock: this.#clock }, item);
+  createItem(item: NewItem, options?: CreateItemOptions): VaultResult<ItemSummary> {
+    return createItem({ api: this.#api, clock: this.#clock }, item, options);
   }
 
   updateItem(id: string, patch: ItemPatch): VaultResult<ItemSummary> {

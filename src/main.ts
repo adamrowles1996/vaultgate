@@ -18,6 +18,7 @@ import { describeConfig, loadConfig } from './config/index.ts';
 import { createApp } from './http/app.ts';
 import { createGuards, createIdentity, CURRENT_PARAMETERS } from './identity/index.ts';
 import { createLogger } from './logger.ts';
+import { startMint } from './mint-runtime/startup.ts';
 import { createPinnedHttpsFetch } from './net/pinned-https.ts';
 import { createAuthorizationServer } from './oauth/server.ts';
 import { createRelay } from './relay/index.ts';
@@ -231,6 +232,17 @@ const server = serve({ fetch: app.fetch, hostname: config.host, port: config.por
 // that fails before the tailnet interface is up is retried, never fatal.
 const RELAY_RETRY_MS = 10_000; // between attempts to bind the tailnet address
 const relayListen = config.relay.listen;
+const mintRuntime = startMint({
+  dataDir: config.dataDir,
+  networkFs: config.sqliteNetworkFs,
+  file: config.mintRegistryFile,
+  registrationMode: () => config.relay.registrationMode,
+  enabled: config.enableWriteScope,
+  writeOrganizations: config.writeOrganizations,
+  vault: vault.client,
+  actions: engine,
+  observability: { audit: auditSink, logger },
+});
 const relayListener =
   relayListen === undefined
     ? undefined
@@ -246,6 +258,7 @@ const relayListener =
             now: Date.now,
             peerAddress: (context) => getConnInfo(context).remote.address,
             issueMcpToken: authorization.issueRelayToken,
+            mint: mintRuntime.mint,
           }).fetch,
         }),
         listen: relayListen,
@@ -265,6 +278,7 @@ function shutdown(signal: NodeJS.Signals): void {
   server.close((error) => {
     // Lock and stop bw serve before the store closes (VAULT-7).
     void vault.stop().then(() => {
+      mintRuntime.close();
       store.close();
       if (error) {
         logger.error({ err: error }, 'server did not close cleanly');

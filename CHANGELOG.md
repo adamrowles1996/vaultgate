@@ -6,7 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Optional single-use mint templates on the private credential relay: generate
+  new secrets server-side or import encrypted in-process values, create approved
+  organisation vault items and Windmill secret variables, and return only
+  journal states and keyed read-back fingerprints. Stable-node grants, bounded
+  inputs and durable checkpoints protect partial writes. Azure
+  settings and tenant-token hashing remain unavailable pending safe owning
+  adapters. See the [mint operator guide](docs/guides/secret-mint.md).
+
+### Security
+
+- Internal secret-bearing action calls redact arguments, output and errors
+  before audit storage or logging, and disable redirects and automatic retries.
+
 ### Fixed
+
+- Add an uninstalled, privilege-separated root service for publishing validated
+  full-access audit snapshots from non-root registrar staging. It reuses the
+  consumer parser, rejects unsafe input and atomically publishes root-owned 0640
+  files. Proposed no-network systemd units and release-only pre-install packet
+  keep the registrar non-root; no registration or enforcement is enabled.
+
+- Log-only relay reads retain validated registration identity for audit attribution
+  without changing admission, item access, token scopes or lifetime. Audit files
+  require a protected root-owned anchor; absent or invalid files leave access
+  unchanged and emit one redacted startup warning. No default file or enforcement
+  change is introduced; hookup belongs to the next planned release.
 
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
   vault's search is loose, and a single match used to answer whatever it was called, so a caller
