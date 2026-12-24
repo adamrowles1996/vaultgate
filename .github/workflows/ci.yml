@@ -97,6 +97,8 @@ jobs:
         run: scripts/cli-smoke.sh node src/cli.ts
       - name: Check install.sh against a fake os-release
         run: npm run test:install-sh
+      - name: Check an out-of-memory build leaves the code sidecar's unit running
+        run: sudo scripts/test-code-oom-policy.sh
 
   docker-build:
     name: Container image builds (no push)

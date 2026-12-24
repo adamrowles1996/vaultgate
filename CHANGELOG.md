@@ -35,6 +35,61 @@ All notable changes to this project are documented here. The format follows
   unchanged and emit one redacted startup warning. No default file or enforcement
   change is introduced; hookup belongs to the next planned release.
 
+- The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
+  vault's search is loose, and a single match used to answer whatever it was called, so a caller
+  could receive a different item's secret. Part of a name, a username or an address is now
+  `Not found.`; ids and the list routes are unchanged. **Before upgrading**, change any script that
+  looks an item up by part of its name to the whole name or the id.
+- The audit log records a relay lookup whose search found only items with another name as
+  `other_name` (RELAY-8).
+
+## [0.1.0-rc.45] - 2026-12-23
+
+### Changed
+
+- `code_read` of a ref the call names no longer builds a search index for that commit, so it
+  answers sooner; a later search of the ref builds the index it needs.
+- `install.sh --with-code-sidecar` no longer installs `python3.12-venv`, which it does not need:
+  it creates the virtual environment with Python's own `venv` module and installs the locked
+  requirements with a pip wheel pinned by SHA-256, run from the scratch directory. The sidecar's
+  virtual environment no longer contains pip. The package is left in place where it is already
+  installed.
+
+### Fixed
+
+- A code index build that passes the sidecar's memory limit fails alone instead of stopping the
+  sidecar: loaded indexes are dropped before a build, the build's process is the one the kernel
+  kills, and the systemd unit sets `OOMPolicy=continue`.
+- A code search over several repositories that would not fit in the sidecar's memory answers
+  `search_too_large` instead of running out of memory.
+
+## [0.1.0-rc.44] - 2026-12-23
+
+### Security
+
+- Metadata tools withhold a text custom field that holds a bare access token with no label beside
+  it (MCP-18). The token shapes are a finite list in the specification; signed JSON Web Tokens
+  and PGP private keys are recognised too. `get_secret` `custom.<name>` still reads the value.
+- The operator pages apply the same rule: a text field that looks secret is named and never shown,
+  and an address with a login or a secret in it is drawn and offered without that part (ACT-2,
+  ACT-5).
+- Metadata tools return a login address that has a login or a secret in it without that part, and
+  name it in `redacted_uris` (MCP-23). `get_secret` reads the whole address as `login.uri.<n>`.
+- A password in an address with no scheme, and a `key=value` secret inside another value, such as
+  after the `#` of a URL, are now recognised (MCP-18).
+
+## [0.1.0-rc.43] - 2026-12-23
+
+### Security
+
+- Upgrade the MCP SDK, HTTP server, SQL Server driver and schema validator.
+  Refresh the affected transitive Azure authentication and version parsing
+  dependencies in the runtime lockfile.
+
+### Changed
+
+- Improve MCP transport compatibility.
+
 ## [0.1.0-rc.42] - 2026-12-21
 
 ### Security
@@ -805,7 +860,10 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.42...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.45...HEAD
+[0.1.0-rc.45]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.44...v0.1.0-rc.45
+[0.1.0-rc.44]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.43...v0.1.0-rc.44
+[0.1.0-rc.43]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.42...v0.1.0-rc.43
 [0.1.0-rc.42]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.41...v0.1.0-rc.42
 [0.1.0-rc.41]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.40...v0.1.0-rc.41
 [0.1.0-rc.40]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.39...v0.1.0-rc.40

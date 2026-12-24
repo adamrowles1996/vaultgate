@@ -101,6 +101,14 @@ class Loaded:
         if dropped:
             self._trim()
 
+    def release(self) -> None:
+        """Drop every entry, so that a build child has the memory; queries load again from disk."""
+        with self._lock:
+            had_entries = bool(self._entries)
+            self._entries.clear()
+        if had_entries:
+            self._trim()
+
     def settle(self) -> None:
         """Once a query has answered, drop the least recently used until the budget holds again.
 

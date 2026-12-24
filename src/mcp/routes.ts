@@ -1,9 +1,10 @@
 /**
  * The `/mcp` route (spec §06.1, §03.7, §03.9). Order of checks on every request:
  * origin and host (MCP-3), query-string token (OAUTH-31), body cap (MCP-4),
- * bearer verification (OAUTH-32), then for `tools/call` the scope gate
- * (OAUTH-33) and the per-token rate limit (MCP-5), before the SDK handler
- * serves the JSON-RPC exchange with a fresh server for the token's scopes.
+ * bearer verification (OAUTH-32), one JSON-RPC message per request (MCP-22),
+ * then for `tools/call` the scope gate (OAUTH-33) and the per-token rate limit
+ * (MCP-5), before the SDK handler serves the JSON-RPC exchange with a fresh
+ * server for the token's scopes.
  */
 import { type AuthInfo, createMcpHandler } from '@modelcontextprotocol/server';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
@@ -16,6 +17,7 @@ import { enabledScopes } from '../scopes/registry.ts';
 
 import { authenticate, type BearerVerdict } from './bearer.ts';
 import { forbiddenResponse, insufficientScopeChallenge } from './challenges.ts';
+import { parseMessage } from './message.ts';
 import { CORS_ALLOW_HEADERS, CORS_EXPOSE_HEADERS, resourceUrls } from './metadata.ts';
 import { checkHost, checkOrigin, hasQueryStringToken, resolveSourceIp } from './request-guards.ts';
 import {
@@ -61,14 +63,6 @@ const MS_PER_SECOND = 1000;
 
 const toolCallParameters = z.object({ name: z.string(), arguments: z.unknown().optional() });
 const toolCallSchema = z.object({ method: z.literal('tools/call'), params: toolCallParameters });
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
 
 function toAuthInfo(verdict: BearerVerdict): AuthInfo {
   // The raw bearer never travels further than verification (OAUTH-34): the
@@ -253,7 +247,17 @@ export function createMcpRoutes(dependencies: McpRouteDependencies): Hono<McpEnv
       return verdict;
     }
     const text = context.req.method === 'POST' ? await context.req.text() : '';
-    const body = text === '' ? undefined : parseJson(text);
+    const parsed = parseMessage(text);
+    if (!parsed.ok) {
+      const { code, message } = parsed;
+      const requestId = context.get('requestId');
+      dependencies.logger.warn(
+        { clientId: verdict.token.clientId, requestId, code },
+        'mcp request body refused',
+      );
+      return context.json({ jsonrpc: '2.0', error: { code, message }, id: null }, 400);
+    }
+    const { body } = parsed;
     return (
       toolCallGate(gate, context, verdict, body) ?? serve(gate, context, { verdict, text, body })
     );

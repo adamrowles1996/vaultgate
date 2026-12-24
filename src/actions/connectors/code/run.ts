@@ -148,7 +148,9 @@ async function prepareAll(
   const settled = await Promise.all(
     call.contexts.map(async (context) => {
       const { ref } = call.operation;
-      const request = { context, ref, content: call.content, deadline: call.deadline };
+      const { content, deadline } = call;
+      const requiresIndex = !isRead(context.tool, call.operation);
+      const request = { context, ref, content, requiresIndex, deadline };
       const one = await dependencies.indexes.prepare(request);
       return !isSeveral || one.ok ? one : fail(withRepo(one.error, context.support.target.name));
     }),

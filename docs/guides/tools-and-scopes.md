@@ -68,7 +68,8 @@ result short). Never returns passwords, notes or any other secret value.
 
 An **item summary** is: `id`, `name`, `type`, `folder_id`, `organization_id`, `collection_ids`,
 `favorite`, `revision_date`, `deleted_date` (set when the item is in the trash), `login`
-(`username`, `uris`, `has_password`, `has_totp`; `null` for non-login items), `has_notes`, and
+(`username`, `uris`, `has_password`, `has_totp`; `null` for non-login items; an address with a
+login or a secret in it is given without that part, and `redacted_uris` then names it), `has_notes`, and
 `custom_fields` (each `name`, `kind`, `value`; `value` is always `null` for `hidden` and `linked`
 fields).
 
@@ -96,10 +97,10 @@ collections the account can see. No items, no secrets.
 The value of exactly one secret field of one item. This is the only tool that returns secret
 material, and every call is audited with the item id and the field name.
 
-| Input     | Meaning                                                                                                                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `item_id` | From `search_items` or `get_item`.                                                                                                                                                                                 |
-| `field`   | `password`, `totp`, `notes`, `card.number`, `card.code`, `identity.<field>` (for example `identity.ssn`), `sshKey.privateKey`, or `custom.<name>` for a hidden custom field named in `get_item`'s `hidden_fields`. |
+| Input     | Meaning                                                                                                                                                                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `item_id` | From `search_items` or `get_item`.                                                                                                                                                                                                                                          |
+| `field`   | `password`, `totp`, `notes`, `card.number`, `card.code`, `identity.<field>` (for example `identity.ssn`), `sshKey.privateKey`, `login.uri.<n>` for an address named in `redacted_uris`, or `custom.<name>` for a hidden custom field named in `get_item`'s `hidden_fields`. |
 
 Returns `{ "kind": "text", "value": "…" }`, or for `totp` `{ "kind": "totp", "code": "123456",
 "seconds_remaining": 17 }`. The TOTP seed is never returned, only the current code. An unknown
@@ -188,6 +189,9 @@ Partial update: only the fields given change.
 | `set_fields`                                    | Custom fields to write: `{ name, value, kind? }`, see below.      |
 | `rename_fields`                                 | Custom fields to rename: `{ from, to }`.                          |
 | `remove_fields`                                 | Names of custom fields to delete.                                 |
+
+`uris` replaces every address of the login. When `redacted_uris` names one, read it with
+`get_secret` first, or the part withheld is lost.
 
 Custom fields are matched by their exact name, the one `get_secret` takes as `custom.<name>`.
 `set_fields` writes a value, and creates the field when the item has none of that name: `hidden`
@@ -454,6 +458,7 @@ every code has one fixed message and `detail` is the only variable part.
 | `credential_unavailable`                                                                                                           | The vault is locked or the item or field is missing; the operator sees why on the target's page.                                                                                                                              |
 | `destination_refused`, `connection_failed`, `tls_error`, `host_key_mismatch`, `authentication_failed`, `timeout`, `upstream_error` | The destination could not be reached, presented an SSH host key or a TLS certificate other than the pinned one, or answered with an error; `detail` carries a scrubbed, capped message where one exists.                      |
 | `index_not_ready`, `index_unavailable`                                                                                             | Code search: the commit is still being indexed (`detail.state` `building`, retry shortly) or its build failed (`state` `failed` and `detail.reason`), or the sidecar did not answer.                                          |
+| `search_too_large`                                                                                                                 | Code search: the repositories named are too large to search together (`detail.repo` lists them); search them one at a time.                                                                                                   |
 | `ref_not_found`, `path_not_found`, `chunk_not_found`, `not_text`                                                                   | Code search: no such branch, tag, commit or pull request; no indexed file of that path; no indexed chunk at that line; a file that is not text for `code_read`.                                                               |
 | `connector_fault`                                                                                                                  | The call failed inside vaultgate rather than at the destination, which may never have been contacted; `detail.reason` says which.                                                                                             |
 

@@ -121,7 +121,7 @@ export class InMemoryVaultClient implements VaultClient {
     if (item === undefined) {
       return this.#notFound(id);
     }
-    const value = secretLookup(item.secrets, field);
+    const value = secretLookup(item, field);
     return value === undefined
       ? this.#reject(new VaultError('invalid_item', `item ${id} has no ${field.kind} field`))
       : this.#respond(value);

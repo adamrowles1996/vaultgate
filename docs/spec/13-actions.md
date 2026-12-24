@@ -92,7 +92,9 @@ Design rules, in priority order:
   API for targets other than the operator pages. The destination's address may be taken from the
   chosen item instead of typed: its login addresses and text custom fields (never a hidden one)
   are offered beside the address field, a host field taking the host and any port an address
-  names, a URL field only an `http://` or `https://` URL. The chosen address is copied into the
+  names, a URL field only an `http://` or `https://` URL. An address with a login in it, or that
+  looks secret by the rule of MCP-18, is offered as its safe part only (MCP-23), and not at all
+  when it has none or its field is named like a secret. The chosen address is copied into the
   destination when the target is saved, not linked: ACT-3 resolves and checks the saved address,
   and a later change to the item does not move the target. A save
   that carries both a typed address and a different chosen one is refused rather than resolved
@@ -127,7 +129,10 @@ Design rules, in priority order:
   chosen item's fields, never their secret values, with the schema's default selected; a
   selection the item does not carry is flagged rather than replaced. The edit page's **Choose
   another item** (`?change=item`) runs the same search. Every step after the kind reads the vault
-  only inside the ID-15 window, and only its metadata.
+  only inside the ID-15 window, and only its metadata. On every step a text field that MCP-18
+  withholds, or that holds a URL with a login in it, is drawn as a secret one, by name only; the
+  first address is drawn as its host, and an address that names no host and could hold a login or
+  a secret is drawn as hidden.
   `GET /account/actions/:id` is the target's page (where it points, what it signs in with, its
   rules, its grants, its recent calls, and closing its sessions or deleting it), and
   `GET /account/actions/:id/edit` edits it on a page of its own. The pages offer create, edit,

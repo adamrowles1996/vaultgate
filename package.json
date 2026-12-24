@@ -1,6 +1,6 @@
 {
   "name": "vaultgate",
-  "version": "0.1.0-rc.42",
+  "version": "0.1.0-rc.45",
   "private": true,
   "description": "Remote MCP server for Bitwarden with OAuth 2.1, so AI agents can use your credentials over HTTPS without ever seeing them.",
   "keywords": [
@@ -59,20 +59,25 @@
     "pre-commit": "npx lint-staged && gitleaks git --pre-commit --staged --no-banner --redact",
     "commit-msg": "node scripts/check-commit-message.mjs --file \"$1\""
   },
+  "overrides": {
+    "jsonwebtoken": {
+      "semver": "7.8.6"
+    }
+  },
   "dependencies": {
-    "@hono/node-server": "2.1.1",
-    "@modelcontextprotocol/server": "2.0.0",
-    "hono": "4.13.8",
-    "mssql": "12.7.2",
+    "@hono/node-server": "2.1.13",
+    "@modelcontextprotocol/server": "2.6.0",
+    "hono": "5.0.5",
+    "mssql": "12.8.9",
     "pg": "8.23.0",
     "pino": "10.3.1",
     "ssh2": "1.17.0",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "10.0.1",
-    "@modelcontextprotocol/client": "2.0.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/mssql": "12.3.0",
     "@types/node": "26.6.2",
     "@types/pg": "8.23.1",

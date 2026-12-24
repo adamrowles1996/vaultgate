@@ -1,12 +1,15 @@
 /**
  * The address a computer takes from its vault item (ACT-1, ACT-2): the
- * item's login addresses and text fields, none of them secret, offered next
- * to the destination's address field and copied into it when the target is
+ * item's login addresses and text fields, less anything in them that looks
+ * secret, offered next to the destination's address field and copied into it when the target is
  * saved. Copied, not linked: the saved destination is what ACT-3 resolves
  * and checks, and a later change to the item does not move the computer. A host field takes a host (and its port,
  * when the address carries one); a URL field takes an http:// or https://
  * URL as it stands.
  */
+import { isWebUrl, safeAddress, urlWithHost } from '../../vault/addresses.ts';
+import { isSecretLookingName } from '../../vault/secret-names.ts';
+
 import { fieldName, type FormValues } from './form-values.ts';
 
 import type { ConnectorForm, FieldDescriptor } from './descriptors.ts';
@@ -44,8 +47,8 @@ function withoutBrackets(host: string): string {
  * name and which has no host, so the URL reading is kept only when it has one.
  */
 export function hostAndPort(text: string): HostAndPort | undefined {
-  const url = URL.parse(text);
-  if (url !== null && url.hostname !== '') {
+  const url = urlWithHost(text);
+  if (url !== undefined) {
     return { host: withoutBrackets(url.hostname), ...(url.port !== '' && { port: url.port }) };
   }
   const groups = HOST_PORT.exec(text)?.groups;
@@ -56,11 +59,6 @@ export function hostAndPort(text: string): HostAndPort | undefined {
   return { host: withoutBrackets(groups['host']), ...(port !== undefined && { port }) };
 }
 
-function isWebUrl(text: string): boolean {
-  const url = URL.parse(text);
-  return url !== null && url.hostname !== '' && ['http:', 'https:'].includes(url.protocol);
-}
-
 /**
 Whether a field of this kind can take the address.
 */
@@ -69,7 +67,8 @@ export function canTakeAddress(kind: AddressKind, value: string): boolean {
 }
 
 /**
-The item's login addresses, then its text fields, each value once, in the vault's order.
+The item's login addresses, then its text fields, each value once, in the vault's order. An address
+that looks secret is offered as its safe part only, and a field named like a secret not at all.
 */
 export function addressCandidates(item: ItemSummary): readonly AddressCandidate[] {
   const uris = (item.login?.uris ?? []).map((value, index) => ({
@@ -77,13 +76,16 @@ export function addressCandidates(item: ItemSummary): readonly AddressCandidate[
     source: `address ${String(index + 1)}`,
   }));
   const texts = item.customFields
-    .filter((field) => field.kind === 'text')
+    .filter((field) => field.kind === 'text' && !isSecretLookingName(field.name))
     .map((field) => ({ value: (field.value ?? '').trim(), source: `field ${field.name}` }));
   const seen = new Set<string>();
-  return [...uris, ...texts].filter((candidate) => {
-    const isNew = candidate.value !== '' && !seen.has(candidate.value);
-    seen.add(candidate.value);
-    return isNew;
+  return [...uris, ...texts].flatMap(({ value: held, source }) => {
+    const value = safeAddress(held) ?? '';
+    if (value === '' || seen.has(value)) {
+      return [];
+    }
+    seen.add(value);
+    return [{ value, source }];
   });
 }
 
@@ -119,7 +121,7 @@ function copyUrl(field: AddressField, chosen: string): Copy {
     ? { ok: true, address: chosen, values: new Map([[fieldName(field), chosen]]) }
     : {
         ok: false,
-        problem: `${fieldName(field)}: the vault item's address "${chosen}" is not an http:// or https:// URL`,
+        problem: `${fieldName(field)}: the address chosen from the vault item is not an http:// or https:// URL`,
       };
 }
 
@@ -128,7 +130,7 @@ function copyHost(form: ConnectorForm, field: AddressField, chosen: string): Cop
   if (parsed === undefined) {
     return {
       ok: false,
-      problem: `${fieldName(field)}: the vault item's address "${chosen}" names no host`,
+      problem: `${fieldName(field)}: the address chosen from the vault item names no host`,
     };
   }
   const copied = new Map([[fieldName(field), parsed.host]]);

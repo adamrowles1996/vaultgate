@@ -101,8 +101,8 @@ to cutting files into lines), and runs the sidecar as `vaultgate-code.service` o
 user is added to that group, and `/etc/vaultgate/vaultgate.env` gains
 `VAULTGATE_ACTIONS_ENABLE_CODE=true` and `VAULTGATE_ACTIONS_CODE_URL=unix:/run/vaultgate-code/code.sock`
 when they are not set yet; nothing else in the file changes. The connector also needs the actions
-layer itself, `VAULTGATE_ENABLE_ACTIONS=true`. It needs Python 3.12 (Ubuntu 24.04 has it; apt adds
-`python3.12-venv` when it is missing) and about 1 GB of free memory for the model, a build and
+layer itself, `VAULTGATE_ENABLE_ACTIONS=true`. It needs Python 3.12 (Ubuntu 24.04 has it; no
+other Python package is installed on the system) and about 1 GB of free memory for the model, a build and
 the loaded indexes.
 
 The sidecar's unit has no network interface but a loopback of its own

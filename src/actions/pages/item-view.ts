@@ -7,6 +7,7 @@
 import { icon, type IconName } from '../../identity/pages/icons.ts';
 import { type Html, html } from '../../identity/pages/template.ts';
 import { fieldChip, sealed } from '../../identity/pages/ui.ts';
+import { addressLabel } from '../../vault/addresses.ts';
 
 import { itemFields } from './item-fields.ts';
 
@@ -21,22 +22,12 @@ const ITEM_ICONS: Readonly<Record<ItemType, IconName>> = {
 };
 
 /**
- * The host of an address the vault holds, or the address as written when it
- * names none: `db.example.com:1433` parses as a URL whose scheme is the host
- * name, with no host at all.
- */
-function hostOf(uri: string): string {
-  const parsed = URL.parse(uri);
-  return parsed === null || parsed.host === '' ? uri : parsed.host;
-}
-
-/**
 The login name and the first address, whichever the item has.
 */
 function detailOf(item: ItemSummary): string {
   const username = item.login?.username ?? undefined;
   const uri = item.login?.uris[0];
-  return [username, uri === undefined ? undefined : hostOf(uri)]
+  return [username, uri === undefined ? undefined : addressLabel(uri)]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
 }

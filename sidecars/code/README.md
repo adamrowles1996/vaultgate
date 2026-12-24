@@ -180,7 +180,8 @@ needs, for its socket; the build child talks over pipes), `ProtectSystem=strict`
 `SystemCallArchitectures=native`, `MemoryDenyWriteExecute=yes`, `LockPersonality=yes`,
 `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, the `ProtectKernel*`,
 `ProtectControlGroups`, `ProtectClock` and `ProtectHostname` settings, `ProtectProc=invisible`,
-`ProcSubset=pid` and `UMask=0027`.
+`ProcSubset=pid` and `UMask=0027`. The shipped unit also sets `OOMPolicy=continue`: a build child
+that passes `MemoryMax` is killed alone (`scripts/test-code-oom-policy.sh` checks it in CI).
 
 ## Tests
 

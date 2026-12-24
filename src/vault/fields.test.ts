@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FIXTURE_ITEMS } from '../test-support/vault-fixture.ts';
 
-import { isFieldPresent, parseFieldSelector, parseSecretField } from './fields.ts';
+import { isFieldPresent, parseFieldSelector, parseSecretField, uriSelector } from './fields.ts';
 
 import type { ItemSummary } from './client.ts';
 
@@ -27,6 +27,14 @@ describe('parseFieldSelector', () => {
     expect(parseFieldSelector('custom.')).toBeUndefined();
     expect(parseSecretField('login.username')).toBeUndefined();
   });
+
+  it('MCP-23 reads login.uri.<n>, counted from 1, and no other form of it', () => {
+    expect(parseFieldSelector('login.uri.1')).toStrictEqual({ kind: 'uri', position: 1 });
+    expect(parseSecretField(uriSelector(12))).toStrictEqual({ kind: 'uri', position: 12 });
+    for (const text of ['', '0', '01', '-1', '1.5', '1 ', 'x', '1000']) {
+      expect(parseSecretField(`login.uri.${text}`)).toBeUndefined();
+    }
+  });
 });
 
 describe('isFieldPresent', () => {
@@ -36,6 +44,9 @@ describe('isFieldPresent', () => {
     expect(isFieldPresent(login, { kind: 'password' })).toBe(true);
     expect(isFieldPresent(login, { kind: 'totp' })).toBe(true);
     expect(isFieldPresent(login, { kind: 'notes' })).toBe(true);
+    expect(isFieldPresent(login, { kind: 'uri', position: 1 })).toBe(true);
+    expect(isFieldPresent(login, { kind: 'uri', position: 2 })).toBe(false);
+    expect(isFieldPresent(item('item-note'), { kind: 'uri', position: 1 })).toBe(false);
     expect(isFieldPresent(login, { kind: 'customField', name: 'API key' })).toBe(true);
     expect(isFieldPresent(login, { kind: 'customField', name: 'missing' })).toBe(false);
     expect(isFieldPresent(login, { kind: 'card', field: 'number' })).toBe(false);
