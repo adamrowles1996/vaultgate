@@ -95,10 +95,12 @@ the threat model (T51 to T58) states what they do not cover.
   lists included, MUST be answered `404` with `{"success":false,"message":"Unknown route."}`.
 
 - **RELAY-6** A term that is a UUID MUST read that item; any other term MUST be the vault's own
-  search (name, username, URI) filtered to the scope. One match is the answer. Several matches of
-  which exactly one has the term as its name, ignoring case and surrounding space, answer that
-  one; otherwise the answer is `400` with `bw serve`'s own message, beginning
-  `More than one result was found.` and listing the ids. No match is `404` `Not found.` A term
+  search filtered to the scope. The search is loose: it also matches part of a name, a username, a
+  URI or a note. So an item or scalar route MUST answer only an item whose name is the term,
+  ignoring case and surrounding space, even when the search finds a single item. Two or more items
+  of that name are `400` with `bw serve`'s own message, beginning
+  `More than one result was found.` and listing their ids. No item of that name is `404`
+  `Not found.`, whatever else the search found. A term
   MUST be non-blank and at most 200 characters (`400` otherwise). The list route MUST require a
   term and MUST refuse with `400` a search matching more than 20 in-scope items.
 - **RELAY-7** An item MUST be answered as `bw serve` answers it for the fields vaultgate models
@@ -165,8 +167,9 @@ already gave.
   of 15.3 with its reason, and `relay.status`, `relay.sync`, `relay.list`, `relay.item`,
   `relay.list_metadata`, `relay.item_metadata` or `relay.secret` for every routed request, each
   with the caller's node name and address, and for item reads the item id and, for scalars, the
-  field. Each list route records one event per item it answers. A lookup that finds nothing or several items records the term. No event MAY
-  carry a secret value.
+  field. Each list route records one event per item it answers. A lookup that answers no item
+  records the term and the reason: `not_found`, `other_name` when the search found only items with
+  another name, or `ambiguous`. No event MAY carry a secret value.
 - **RELAY-9** Each node MUST be limited to 300 requests per minute (a token bucket); a request over
   the limit MUST be answered `429` with `Retry-After` and recorded as `relay.denied`.
 - **RELAY-10** `/status` MUST report the vault's lock state (`unlocked`, `locked` or
