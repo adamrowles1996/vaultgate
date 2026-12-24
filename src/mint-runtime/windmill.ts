@@ -2,7 +2,7 @@ import type { MintHttp } from './http.ts';
 import type { CreateOutcome, WindmillMintSink } from '../mint/types.ts';
 
 const CIPHER_BLOCK_BYTES = 16;
-const REVIEWED_VERSIONS = new Set(['CE v1.855.1', 'EE v1.855.1']);
+const REVIEWED_VERSIONS = new Set(['CE v1.855.1', 'EE v1.855.1', 'CE v1.915.0']);
 
 function variables(sink: WindmillMintSink): string {
   return `/w/${sink.workspace}/variables`;

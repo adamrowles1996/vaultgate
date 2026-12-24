@@ -69,17 +69,19 @@ the adapter's decrypted read-back is in-process verification, not a read tool.
 Startup pins the target ID, revision and base URL; each request checks that pin
 and the current grant, so edits and revocation stop later calls.
 
-The supported provider contract is Windmill CE/EE v1.855.1; an unknown version
-is refused before any write. The policy must allow `GET /version`, the fixed
+The reviewed Windmill versions are `CE v1.855.1`, `EE v1.855.1`, and
+`CE v1.915.0`. The adapter refuses every other version before any write.
+The policy must allow `GET /version`, the fixed
 existence and read-back paths, `POST /w/<workspace>/variables/encrypt` with
 `content-type: application/json`, and the create path with
 `already_encrypted=true`. The adapter encrypts in-process through that workspace
 endpoint, then inserts only the returned ciphertext. This skips external secret
 backend writes and cannot overwrite an existing variable's metadata. Complete
 read-back requires database-backed storage. A missing client, connector or live
-write grant disables mint at startup. The exact reviewed
-[provider source](https://github.com/windmill-labs/windmill/blob/v1.855.1/backend/windmill-store/src/variables.rs#L643-L755)
-defines that contract; a provider upgrade requires another compatibility review.
+write grant disables mint at startup. The reviewed provider source defines this
+contract for [v1.855.1](https://github.com/windmill-labs/windmill/blob/v1.855.1/backend/windmill-store/src/variables.rs#L643-L755)
+and [CE v1.915.0](https://github.com/windmill-labs/windmill/blob/v1.915.0/backend/windmill-store/src/variables.rs).
+A provider upgrade requires another compatibility review.
 Before installation, prove the target workspace uses database-native secret
 storage and run a disposable encrypt/create/read-back canary against its pinned
 version. Fixture tests alone do not prove `already_encrypted=true` on a target.
