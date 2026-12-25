@@ -13,20 +13,12 @@ import { loadSshDriver, openSshSession } from '../src/actions/connectors/ssh/cli
 import { createSshConnector } from '../src/actions/connectors/ssh/index.ts';
 
 const [port, keyFile, hostKeyFile, ...logins] = process.argv.slice(2);
-const LIMIT_MS = 1500;
+const NEVER = new AbortController().signal;
 const SETTLE_MS = 15_000;
 const GRACE_MS = 3000; // What is still there after this was left behind.
 
-const SHORT_SWEEP_MS = 1000;
-
 const driver = await loadSshDriver();
 const connector = createSshConnector({ allowAnyCommand: true });
-/**
-The same connector, but its sweep is given a second instead of its usual limit.
-*/
-const hurried = createSshConnector({ allowAnyCommand: true }, (connection) =>
-  openSshSession(driver, connection, () => AbortSignal.timeout(SHORT_SWEEP_MS)),
-);
 const privateKey = readFileSync(keyFile);
 const warnings = [];
 const tally = { failures: 0, lastMark: 700_000 + (process.pid % 1000) * 100 };
@@ -68,11 +60,7 @@ async function until(isDone, withinMs = SETTLE_MS) {
   return isDone();
 }
 
-async function call(username, command, { stdin, limitMs = 60_000, over = connector } = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, limitMs);
+function call(username, command, { stdin, signal = NEVER, over = connector } = {}) {
   const policy = { any_command: true, timeout_ms: 60_000 };
   const context = {
     destination: {
@@ -86,7 +74,7 @@ async function call(username, command, { stdin, limitMs = 60_000, over = connect
     common: policy,
     injected: { value: () => privateKey },
     pinned: [{ host: 'localhost', tls: true, address: '127.0.0.1' }],
-    signal: controller.signal,
+    signal,
     outputLimit: { maxBytes: 262_144, guardBytes: 0 },
     logger: {
       warn(detail, message) {
@@ -94,11 +82,7 @@ async function call(username, command, { stdin, limitMs = 60_000, over = connect
       },
     },
   };
-  try {
-    return await over.run(context, { command, stdin });
-  } finally {
-    clearTimeout(timer);
-  }
+  return over.run(context, { command, stdin });
 }
 
 function check(name, isRight, detail = '') {
@@ -109,13 +93,15 @@ function check(name, isRight, detail = '') {
 }
 
 /**
-Runs a command past its limit and checks that `count` processes of it were there and none is afterwards.
+Ends a call's time once its `count` processes are there, and checks that none is afterwards.
 */
 async function endsAtLimit(login, { name, count, command, stdin }) {
   const mark = newMark();
-  const pending = call(login, command(mark), { limitMs: LIMIT_MS, stdin: stdin?.(mark) });
+  const limit = new AbortController();
+  const pending = call(login, command(mark), { signal: limit.signal, stdin: stdin?.(mark) });
   await until(() => running(mark).length >= count);
   const before = running(mark).length;
+  limit.abort();
   const outcome = await pending;
   await until(() => running(mark).length === 0, GRACE_MS);
   const left = running(mark);
@@ -231,11 +217,13 @@ async function survivors(login) {
     command: `nohup sleep ${job} >/dev/null 2>&1 </dev/null & echo started`,
     expected: [0, 'started\n', ''],
   });
-  const beside = call(login, `sleep ${other}`, { limitMs: LIMIT_MS * 4 });
+  const limit = new AbortController();
+  const beside = call(login, `sleep ${other}`, { signal: limit.signal });
   await until(() => running(other).length === 1);
   await endsAtLimit(login, TREE);
   check(`${login}: the nohup job of the finished call survives`, running(job).length === 1);
   check(`${login}: another call of the same login is untouched`, running(other).length === 1);
+  limit.abort();
   await beside;
   for (const pid of running(job)) {
     process.kill(Number(pid.split('(', 1)[0]), 'SIGKILL');
@@ -252,9 +240,18 @@ async function outlivesItsConnection(login) {
   // The kernel wakes a stopped child that loses its parent, but not one in a session of its own.
   const detached = `setsid sh -c 'sleep ${mark}; :'`;
   const command = `sudo -n sleep ${mark} & ${detached} & ${TREE.command(mark)}`;
-  const pending = call(login, command, { limitMs: LIMIT_MS, over: hurried });
+  const limit = new AbortController();
+  const sweepLimit = new AbortController();
+  const over = createSshConnector({ allowAnyCommand: true }, (connection) =>
+    openSshSession(driver, connection, () => sweepLimit.signal),
+  );
+  const pending = call(login, command, { signal: limit.signal, over });
   await until(() => running(mark).length >= count);
   const before = running(mark).length;
+  limit.abort();
+  const read = (name) => readFileSync(`/home/${login}/${name}`, 'utf8');
+  await until(() => read('calls') === read('hangs-after'));
+  sweepLimit.abort();
   const outcome = await pending;
   const code = outcome.ok ? 'ok' : outcome.error.code;
   const isUnfinished = warnings.some(
