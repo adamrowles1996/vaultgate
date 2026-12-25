@@ -383,7 +383,9 @@ the refresh token or the access token.
     `dropbear` above the sweep, which a login shell may stand between) except the sweep itself;
     every process in a session (`setsid`) one of those opened; and what carries the systemd scope
     of this login or, where there is none, this connection's `SSH_CONNECTION` value. Another
-    connection's processes, including a `nohup` job an earlier call left, are not the call's.
+    connection's processes, including a `nohup` job an earlier call left, are not the call's. A
+    process that carries the value but is older than this connection is left alone: it came from
+    an earlier one that happened to use the same client port.
   - _How._ It kills, parents before children, so a shell is dead before the step it was waiting
     for is and never goes on to the next, and it looks again until nothing is left. It never stops
     a process first, so a sweep cut short leaves nothing frozen with its locks held. If the login

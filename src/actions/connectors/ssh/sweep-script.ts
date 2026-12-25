@@ -1,4 +1,4 @@
-// cspell:ignore dropbear hidepid logind nohup pgid setsid
+// cspell:ignore dropbear hidepid logind lstart nohup pgid setsid
 /**
  * What the server runs when a call passes its limit (ACT-134): a fixed POSIX
  * shell script that ends every process the call started and says whether any
@@ -53,8 +53,18 @@ processes() {
       echo "\${entry##*/} $2 $4 \${20}"
     done
   else
-    ps -A -o pid= -o ppid= -o pgid= -o stat= | awk '$4 !~ /^Z/ { print $1, $2, $3, 0 }'
+    listed -A
   fi
+}
+
+# The same lines from ps, with the name at the end, for the processes its options choose. The start
+# time is written as one number, year first, so that a later one is larger.
+listed() {
+  LC_ALL=C ps "$@" -o pid= -o ppid= -o pgid= -o stat= -o lstart= -o comm= | awk '$4 !~ /^Z/ {
+    split($8, clock, ":")
+    month = (index("JanFebMarAprMayJunJulAugSepOctNovDec", $6) + 2) / 3
+    print $1, $2, $3, sprintf("%04d%02d%02d%02d%02d%02d", $9, month, $7, clock[1], clock[2], clock[3]), $10
+  }'
 }
 
 # The parent, start time and name of one process.
@@ -65,7 +75,8 @@ about() {
     set -- \${line##*) }
     echo "$2 \${20} \${name%)*}"
   else
-    echo "$(ps -o ppid= -p "$1") 0 $(ps -o comm= -p "$1")"
+    set -- $(listed -p "$1")
+    echo "\${2:-} \${4:-} \${5:-}"
   fi
 }
 
