@@ -18,6 +18,15 @@ import type { StoredVaultSettings } from './settings.ts';
 import type { Environment } from '../config/index.ts';
 import type { Logger } from '../logger.ts';
 import type { VaultError } from '../vault/client.ts';
+import type { VaultCredentialOrigin } from '../vault/connection.ts';
+
+/**
+Where the running credentials came from and which server they name (VAULT-18).
+*/
+export interface VaultSource {
+  readonly origin: VaultCredentialOrigin;
+  readonly serverUrl: string;
+}
 
 export type RemoveDirectory = (path: string) => Promise<void>;
 

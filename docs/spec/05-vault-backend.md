@@ -170,6 +170,21 @@ bitwarden.com (US and EU), self-hosted Bitwarden and Vaultwarden.
   time: in-process state reads lost the race and `bw serve` exited, and polls that arrived during
   the restart set off the next exit. Supervisor start-up keeps its own `GET /status` (VAULT-5),
   which this does not touch.
+- **VAULT-22** Vaultgate can keep the vault data of `bw serve` loaded. Bitwarden CLI 2026.9.0 drops
+  what it has read about a second after the last command that used it, so with a vault of 5,500
+  items the first call after a pause takes one to three seconds, and the calls queued behind it
+  (VAULT-20) wait as well. With `VAULTGATE_BW_KEEP_LOADED_ITEM` set, a round of two calls runs while
+  the backend is ready, 500 ms after the last round ended: a search for a random term, which
+  matches nothing and keeps the decrypted item list, and `GET /object/username/{id}` of the
+  configured item, which is not a login and so answers `Not found.`, and keeps what a read by id
+  needs. Neither answer holds vault data. Neither makes the CLI record an event, and vaultgate's
+  audit log records neither. When the backend becomes ready the item is read once: an item that is
+  missing, in the bin or a login is reported in the log and nothing is repeated. Rounds never
+  overlap. A failed round (a locked vault, or no answer) is retried after 1 s, doubling to 60 s,
+  with one warning, and rounds stop while the backend is not ready. Unset, the default, sends
+  nothing. The price is that the CLI process holds the decrypted item list all the time instead of
+  dropping it between uses; it already holds the key that decrypts it for as long as the vault is
+  unlocked.
 
 ## 5.5 Secret material in memory
 
