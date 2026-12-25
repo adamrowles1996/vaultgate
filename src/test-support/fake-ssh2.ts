@@ -109,14 +109,27 @@ export interface FakeExec {
 export class FakeSsh2Client {
   readonly #ready: PlainListener[] = [];
   readonly #error: ErrorListener[] = [];
+  readonly #held: PlainListener[] = [];
   readonly configs: SshConnectConfig[] = [];
   readonly execs: FakeExec[] = [];
   readonly channel = new FakeSsh2Channel();
+  /**
+  The second channel of the connection, which only a sweep opens (ACT-134).
+  */
+  readonly sweepChannel = new FakeSsh2Channel();
   ends = 0;
   /**
   Handed to `exec` instead of a channel, as a server refusing the request does.
   */
   execError: Error | undefined = undefined;
+  /**
+  The same for the second channel only, as a server with `MaxSessions 1` does.
+  */
+  sweepError: Error | undefined = undefined;
+  /**
+  Channels asked for while this is set open only when `openHeld` is called, as on a slow server.
+  */
+  isHolding = false;
 
   on(event: 'ready', listener: PlainListener): void;
   on(event: 'error', listener: ErrorListener): void;
@@ -133,8 +146,25 @@ export class FakeSsh2Client {
   }
 
   exec(command: string, options: ExecOptions, callback: SshDriverCallback): void {
+    const isSweep = this.execs.length > 0;
     this.execs.push({ command, options });
-    callback(this.execError, this.channel);
+    const open = (): void => {
+      callback(
+        isSweep ? this.sweepError : this.execError,
+        isSweep ? this.sweepChannel : this.channel,
+      );
+    };
+    if (this.isHolding) {
+      this.#held.push(open);
+      return;
+    }
+    open();
+  }
+
+  openHeld(): void {
+    for (const open of this.#held) {
+      open();
+    }
   }
 
   end(): void {

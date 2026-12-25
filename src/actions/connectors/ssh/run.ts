@@ -69,6 +69,7 @@ function connectionOf(context: SshRunContext, address: string, auth: SshAuth): S
     auth,
     connectTimeoutMs: policy.timeout_ms,
     signal: context.signal,
+    logger: context.logger,
   };
 }
 

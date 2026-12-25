@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { hostKeyBlob, HOST_KEYS } from '../../../test-support/fake-ssh-client.ts';
 import { answerChannel, connectedWith, FakeSsh2Client } from '../../../test-support/fake-ssh2.ts';
+import { captureLogger } from '../../../test-support/logging.ts';
 import { ActionError } from '../../errors.ts';
 
 import { loadSshDriver, openSshSession, sshSession } from './client.ts';
@@ -18,6 +19,7 @@ function connection(overrides: Partial<SshConnection> = {}): SshConnection {
     auth: { kind: 'key', privateKey: 'PRIVATE KEY', passphrase: undefined },
     connectTimeoutMs: 30_000,
     signal: new AbortController().signal,
+    logger: captureLogger().logger,
     ...overrides,
   };
 }

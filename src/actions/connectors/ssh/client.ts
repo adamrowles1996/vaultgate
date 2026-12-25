@@ -3,37 +3,29 @@
  * pinned address with the host name kept for the host-key lookup (ACT-55),
  * the presented key checked against the pinned one during the key exchange
  * and before any authentication method is offered, one exec channel per call
- * and the connection ended when the call ends (ACT-28, ACT-58). The library
- * is loaded through a dynamic import, so a deployment that never enables
- * `ssh` never loads it (ACT-73).
+ * and the connection ended when the call ends (ACT-28, ACT-58). A call that
+ * passes its limit has everything it started ended first (ACT-134). The
+ * library is loaded through a dynamic import, so a deployment that never
+ * enables `ssh` never loads it (ACT-73).
  */
 import { ActionError } from '../../errors.ts';
 
-import { collectChannel } from './channel.ts';
-import { connectConfigOf, EXEC_OPTIONS, type SshDriver, type SshDriverClient } from './driver.ts';
+import { connectConfigOf, type SshDriver, type SshDriverClient } from './driver.ts';
+import { execute } from './exec.ts';
 import { connectFailure } from './failures.ts';
+import { endCall, sweepSignal } from './sweep.ts';
 
-import type { SshCommand, SshConnection, SshResult, SshSession } from './session.ts';
+import type { SshConnection, SshSession } from './session.ts';
 
-function openChannel(
+function createSession(
   client: SshDriverClient,
-  request: SshCommand,
-  signal: AbortSignal,
-): Promise<SshResult> {
-  return new Promise<SshResult>((resolve, reject) => {
-    client.exec(request.command, EXEC_OPTIONS, (error, channel) => {
-      if (error === undefined) {
-        resolve(collectChannel(channel, request, signal));
-        return;
-      }
-      reject(new ActionError('upstream_error', { message: error.message }));
-    });
-  });
-}
-
-function createSession(client: SshDriverClient, connection: SshConnection): SshSession {
+  { signal, logger }: SshConnection,
+  cleanupSignal: () => AbortSignal,
+): SshSession {
+  const context = { client, logger, signal: cleanupSignal };
   return {
-    exec: (request) => openChannel(client, request, connection.signal),
+    exec: (request) =>
+      execute(client, request, { signal, atLimit: (channel) => endCall(context, channel) }),
     close: () => {
       client.end();
     },
@@ -46,12 +38,16 @@ function createSession(client: SshDriverClient, connection: SshConnection): SshS
  * exchange the credential is never offered. The library reports the refusal
  * as a handshake error, so the mismatch is remembered and answered as itself.
  */
-export function openSshSession(create: SshDriver, connection: SshConnection): Promise<SshSession> {
+export function openSshSession(
+  create: SshDriver,
+  connection: SshConnection,
+  cleanupSignal: () => AbortSignal = sweepSignal,
+): Promise<SshSession> {
   return new Promise<SshSession>((resolve, reject) => {
     const client = create();
     let isMismatch = false;
     client.on('ready', () => {
-      resolve(createSession(client, connection));
+      resolve(createSession(client, connection, cleanupSignal));
     });
     client.on('error', (error) => {
       reject(isMismatch ? new ActionError('host_key_mismatch') : connectFailure(error));

@@ -364,7 +364,7 @@ Out: `exit_code` (an integer, or `null` when the channel closed without one, as 
 `stdout` and `stderr` captured separately and each cut at the target's output limit, `truncated`
 and `duration_ms`. A non-zero exit code is a result, not an error; errors are reserved for the
 connection: `host_key_mismatch`, `authentication_failed`, `connection_failed`, `timeout` (which
-also signals `KILL` to the remote command) and `upstream_error` for a channel the server refused
+also ends everything the command had started) and `upstream_error` for a channel the server refused
 or broke. Every `ssh_run` is a shell operation, which your client may ask a person to approve
 (see [Who approves a call](#who-approves-a-call)), and every injected value in every encoding is replaced by
 `[redacted:<field>]` before the result, the error detail or the audit row leaves the engine.
