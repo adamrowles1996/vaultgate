@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `VAULTGATE_BW_KEEP_LOADED_ITEM` keeps the vault data of `bw serve` loaded between reads
+  (VAULT-22). The Bitwarden CLI drops it about a second after its last use, which makes the next
+  read of a large vault take seconds. Set it to the id of an item that is not a login. Off by
+  default.
+
 ### Fixed
 
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
