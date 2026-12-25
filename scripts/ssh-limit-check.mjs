@@ -4,19 +4,37 @@
 // the accounts up and runs this as root on the same machine, so the processes
 // can be read straight from /proc.
 // Usage: node scripts/ssh-limit-check.mjs <port> <private key file> <host key file> <login>...
-import { readdirSync, readFileSync } from 'node:fs';
+// A login is a name and what it can do: `name`, `name:root` (any command through sudo),
+// `name:sleep` (only `sleep` through sudo) or `name:slow` (at least that, and its sweep is slow).
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { loadSshDriver, openSshSession } from '../src/actions/connectors/ssh/client.ts';
 import { createSshConnector } from '../src/actions/connectors/ssh/index.ts';
 
 const [port, keyFile, hostKeyFile, ...logins] = process.argv.slice(2);
 const LIMIT_MS = 1500;
 const SETTLE_MS = 15_000;
+const GRACE_MS = 3000; // What is still there after this was left behind.
 
+const SHORT_SWEEP_MS = 1000;
+
+const driver = await loadSshDriver();
 const connector = createSshConnector({ allowAnyCommand: true });
+/**
+The same connector, but its sweep is given a second instead of its usual limit.
+*/
+const hurried = createSshConnector({ allowAnyCommand: true }, (connection) =>
+  openSshSession(driver, connection, () => AbortSignal.timeout(SHORT_SWEEP_MS)),
+);
 const privateKey = readFileSync(keyFile);
 const warnings = [];
 const tally = { failures: 0, lastMark: 700_000 + (process.pid % 1000) * 100 };
+
+/**
+Where a step that should never start would leave its trace.
+*/
+const traceOf = (mark) => `/tmp/ssh-limit-check-${mark}`;
 
 /**
 Every call sleeps for a number of seconds nothing else on the machine uses, which is how its processes are found.
@@ -32,22 +50,25 @@ function running(mark) {
     .flatMap((pid) => {
       try {
         const words = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
-        return words[0].endsWith('sleep') && words[1] === mark ? [pid] : [];
+        const state = readFileSync(`/proc/${pid}/stat`, 'utf8')
+          .replace(/^.*\) /su, '')
+          .slice(0, 1);
+        return words[0].endsWith('sleep') && words[1] === mark ? [`${pid}(${state})`] : [];
       } catch {
         return []; // It ended while it was being read.
       }
     });
 }
 
-async function until(isDone) {
-  const deadline = Date.now() + SETTLE_MS;
+async function until(isDone, withinMs = SETTLE_MS) {
+  const deadline = Date.now() + withinMs;
   while (!isDone() && Date.now() < deadline) {
     await sleep(50);
   }
   return isDone();
 }
 
-async function call(username, command, { stdin, limitMs = 60_000 } = {}) {
+async function call(username, command, { stdin, limitMs = 60_000, over = connector } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
@@ -74,7 +95,7 @@ async function call(username, command, { stdin, limitMs = 60_000 } = {}) {
     },
   };
   try {
-    return await connector.run(context, { command, stdin });
+    return await over.run(context, { command, stdin });
   } finally {
     clearTimeout(timer);
   }
@@ -96,12 +117,15 @@ async function endsAtLimit(login, { name, count, command, stdin }) {
   await until(() => running(mark).length >= count);
   const before = running(mark).length;
   const outcome = await pending;
+  await until(() => running(mark).length === 0, GRACE_MS);
   const left = running(mark);
   const code = outcome.ok ? 'ok' : outcome.error.code;
+  const hasNextStep = existsSync(traceOf(mark));
+  rmSync(traceOf(mark), { force: true });
   check(
     `${login}: at the limit, ${name}`,
-    before === count && code === 'timeout' && left.length === 0,
-    `${before} of ${count} started, outcome ${code}, left [${left}]`,
+    before === count && code === 'timeout' && left.length === 0 && !hasNextStep,
+    `${before} of ${count} started, outcome ${code}, left [${left}], next step ${hasNextStep}`,
   );
 }
 
@@ -131,10 +155,28 @@ const AT_LIMIT = [
     command: (mark) => `sleep ${mark} & exit 0`,
   },
   {
-    // Had the next step started, it would be a second process with the same mark.
     name: 'the step after the running one never starts',
     count: 1,
-    command: (mark) => `sleep ${mark}; setsid -f sleep ${mark} >/dev/null 2>&1 </dev/null`,
+    command: (mark) => `sleep ${mark}; : >${traceOf(mark)}`,
+  },
+  {
+    name: 'nor does one several shells up',
+    count: 1,
+    command: (mark) =>
+      `sh -c 'sh -c "sleep ${mark}; : >${traceOf(mark)}"; : >${traceOf(mark)}'; : >${traceOf(mark)}`,
+  },
+];
+
+const ROOT_AT_LIMIT = [
+  {
+    name: 'a root shell ends without going on to its next step',
+    count: 1,
+    command: (mark) => `sudo -n sh -c 'sleep ${mark}; : >${traceOf(mark)}'; : >${traceOf(mark)}`,
+  },
+  {
+    name: 'a root child that ignores TERM and has a child ends',
+    count: 2,
+    command: (mark) => `sudo -n sh -c 'trap "" TERM; sleep ${mark} & sleep ${mark}; :'`,
   },
 ];
 
@@ -161,17 +203,8 @@ const INSIDE_LIMIT = [
     stdin: INPUT,
     expected: [0, INPUT, ''],
   },
-  {
-    name: 'a login shell reads its script from stdin',
-    command: 'bash -l -s',
-    stdin: 'echo hi\nexit 3\n',
-    expected: [3, 'hi\n', ''],
-  },
-  {
-    name: 'a signalled command has no exit code',
-    command: 'kill -s KILL $$',
-    expected: [null, '', ''],
-  },
+  { name: 'a script on stdin runs', command: 'bash -l -s', stdin: 'exit 3', expected: [3, '', ''] },
+  { name: 'a killed command has no exit code', command: 'kill -9 $$', expected: [null, '', ''] },
 ];
 
 async function answers(login, { name, command, stdin, expected }) {
@@ -205,16 +238,52 @@ async function survivors(login) {
   check(`${login}: another call of the same login is untouched`, running(other).length === 1);
   await beside;
   for (const pid of running(job)) {
-    process.kill(Number(pid), 'SIGKILL');
+    process.kill(Number(pid.split('(', 1)[0]), 'SIGKILL');
   }
 }
 
+/**
+ * The sweep's own limit passes while it is still at work, so the connection closes under it.
+ * It has to finish by itself, and leave nothing behind, running or stopped (`T` in the list).
+ */
+async function outlivesItsConnection(login) {
+  const mark = newMark();
+  const count = TREE.count + 2;
+  // The kernel wakes a stopped child that loses its parent, but not one in a session of its own.
+  const detached = `setsid sh -c 'sleep ${mark}; :'`;
+  const command = `sudo -n sleep ${mark} & ${detached} & ${TREE.command(mark)}`;
+  const pending = call(login, command, { limitMs: LIMIT_MS, over: hurried });
+  await until(() => running(mark).length >= count);
+  const before = running(mark).length;
+  const outcome = await pending;
+  const code = outcome.ok ? 'ok' : outcome.error.code;
+  const isUnfinished = warnings.some(
+    (warning) => warning.startsWith(`${login}: `) && warning.endsWith('goes on by itself'),
+  );
+  check(
+    `${login}: the connection closed before the sweep was done`,
+    before === count && code === 'timeout' && isUnfinished,
+    `${before} of ${count} started, outcome ${code}, warnings [${warnings}]`,
+  );
+  await until(() => running(mark).length === 0);
+  const left = running(mark);
+  check(`${login}: the sweep finished all the same`, left.length === 0, `left [${left}]`);
+}
+
 async function checkLogin(argument) {
-  const [login, sudo] = argument.split(':', 2);
+  const [login, can] = argument.split(':', 2);
+  if (can === 'slow') {
+    await outlivesItsConnection(login);
+    return;
+  }
   for (const inside of INSIDE_LIMIT) {
     await answers(login, inside);
   }
-  const stopped = sudo === 'sudo' ? [...AT_LIMIT, ...SUDO_AT_LIMIT] : AT_LIMIT;
+  const stopped = [
+    ...AT_LIMIT,
+    ...(can === 'root' || can === 'sleep' ? SUDO_AT_LIMIT : []),
+    ...(can === 'root' ? ROOT_AT_LIMIT : []),
+  ];
   for (const atLimit of stopped) {
     await endsAtLimit(login, atLimit);
   }
@@ -223,8 +292,9 @@ async function checkLogin(argument) {
 
 // The logins share nothing, so they are checked side by side.
 await Promise.all(logins.map((argument) => checkLogin(argument)));
-for (const warning of warnings) {
-  console.log(`warn ${warning}`);
-}
-check('no sweep reported anything left', warnings.length === 0);
+const slow = new Set(
+  logins.filter((login) => login.endsWith(':slow')).map((login) => login.slice(0, -5)),
+);
+const unexpected = warnings.filter((warning) => !slow.has(warning.split(':', 1)[0]));
+check('no other sweep reported anything left', unexpected.length === 0, unexpected.join('; '));
 process.exit(tally.failures > 0 ? 1 : 0);

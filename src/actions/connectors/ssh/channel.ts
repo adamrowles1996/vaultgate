@@ -10,9 +10,15 @@ import { channelFailure } from './failures.ts';
 import type { SshDriverChannel } from './driver.ts';
 import type { SshCommand, SshResult } from './session.ts';
 
-export function collectChannel(channel: SshDriverChannel, request: SshCommand): Promise<SshResult> {
+/**
+`stdout` may be the caller's own, for one that has to read what has arrived before the channel closes.
+*/
+export function collectChannel(
+  channel: SshDriverChannel,
+  request: SshCommand,
+  stdout = new Capture(request.captureBytes),
+): Promise<SshResult> {
   return new Promise<SshResult>((resolve, reject) => {
-    const stdout = new Capture(request.captureBytes);
     const stderr = new Capture(request.captureBytes);
     let exitCode: number | null = null;
     channel.on('data', (chunk) => {

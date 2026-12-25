@@ -16,8 +16,8 @@ All notable changes to this project are documented here. The format follows
 - The audit log records a relay lookup whose search found only items with another name as
   `other_name` (RELAY-8).
 - An `ssh_run` call that passes its timeout ends everything it started on the server, children,
-  detached children and `sudo` commands included (ACT-134). Only the first process used to be
-  signalled, so the rest ran on. Calls that finish in time are unchanged, and so is a job
+  detached children and `sudo` commands included (ACT-134). The `KILL` it was meant to send never
+  left vaultgate, so everything ran on. Calls that finish in time are unchanged, and so is a job
   one leaves running in the background. A warning in the log names anything that could not be ended.
 
 ## [0.1.0-rc.45] - 2026-12-23

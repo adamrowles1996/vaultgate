@@ -24,8 +24,7 @@ function createSession(
 ): SshSession {
   const context = { client, logger, signal: cleanupSignal };
   return {
-    exec: (request) =>
-      execute(client, request, { signal, atLimit: (channel) => endCall(context, channel) }),
+    exec: (request) => execute(client, request, { signal, atLimit: () => endCall(context) }),
     close: () => {
       client.end();
     },

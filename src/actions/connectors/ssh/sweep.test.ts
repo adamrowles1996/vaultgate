@@ -9,7 +9,13 @@ import {
 import { captureLogger } from '../../../test-support/logging.ts';
 
 import { openSshSession } from './client.ts';
-import { SWEEP_CLEAN, SWEEP_COMMAND, SWEEP_SCRIPT, SWEEP_SESSION } from './sweep-script.ts';
+import {
+  SWEEP_CLEAN,
+  SWEEP_COMMAND,
+  SWEEP_SCRIPT,
+  SWEEP_SESSION,
+  SWEEP_STARTED,
+} from './sweep-script.ts';
 import { sweepSignal } from './sweep.ts';
 
 const COMMAND = 'systemctl status nginx';
@@ -66,13 +72,11 @@ describe('a call that passes its limit', () => {
     const { client, logged } = await sweptWith({ stdout: `${SWEEP_CLEAN}\n`, exitCode: 0 });
     expect(client.execs.map(({ command }) => command)).toStrictEqual([COMMAND, SWEEP_COMMAND]);
     expect(client.sweepChannel.written).toStrictEqual([SWEEP_SCRIPT]);
-    expect(client.channel.signals).toStrictEqual([]);
     expect(logged()).toStrictEqual([]);
   });
 
   it('ACT-134 takes a sweep that ended its own login session as complete', async () => {
-    const { client, logged } = await sweptWith({ stdout: `${SWEEP_SESSION}\n`, signalled: true });
-    expect(client.channel.signals).toStrictEqual([]);
+    const { logged } = await sweptWith({ stdout: `${SWEEP_SESSION}\n`, signalled: true });
     expect(logged()).toStrictEqual([]);
   });
 
@@ -111,22 +115,17 @@ describe('a call that passes its limit', () => {
       'the server did not run the sweep',
     ],
     ['was answered with nothing', '', 'the server did not run the sweep'],
-  ])(
-    'ACT-134 kills the channel and warns the operator when the sweep %s',
-    async (_name, stdout, reason) => {
-      const { client, logged } = await sweptWith({ stdout, exitCode: 0 });
-      expect(client.channel.signals).toStrictEqual(['KILL']);
-      expect(logged()).toMatchObject([{ reason }]);
-    },
-  );
+  ])('ACT-134 warns the operator when the sweep %s', async (_name, stdout, reason) => {
+    const { logged } = await sweptWith({ stdout, exitCode: 0 });
+    expect(logged()).toMatchObject([{ reason }]);
+  });
 
-  it('ACT-134 kills the channel and warns when the server refuses a second one', async () => {
+  it('ACT-134 warns when the server refuses a second channel', async () => {
     const { client, limit, exec, logged } = await started();
     client.sweepError = new Error('open failed');
     const result = exec();
     limit.abort();
     await expect(result).rejects.toMatchObject({ code: 'timeout' });
-    expect(client.channel.signals).toStrictEqual(['KILL']);
     expect(logged()).toMatchObject([{ reason: 'open failed' }]);
   });
 
@@ -136,22 +135,37 @@ describe('a call that passes its limit', () => {
     client.exec = () => {
       throw new Error('Not connected');
     };
-    client.channel.isBroken = true;
     limit.abort();
     await expect(result).rejects.toMatchObject({ code: 'timeout' });
     expect(logged()).toMatchObject([{ reason: 'Not connected' }]);
   });
 
-  it('ACT-134 gives up on a sweep that passes its own limit, killing both channels', async () => {
+  it('ACT-134 leaves a sweep that passes its own limit to finish by itself, and says so', async () => {
     const { client, limit, cleanup, exec, logged } = await started();
     const result = exec();
     limit.abort();
     await turn();
+    client.sweepChannel.write(`${SWEEP_STARTED}\n`);
     cleanup.abort();
     await expect(result).rejects.toMatchObject({ code: 'timeout' });
-    expect(client.sweepChannel.signals).toStrictEqual(['KILL']);
-    expect(client.channel.signals).toStrictEqual(['KILL']);
+    expect(logged()).toMatchObject([
+      { reason: 'the sweep has not finished and goes on by itself' },
+    ]);
+  });
+
+  it('ACT-134 warns when the server started something else instead and that hangs', async () => {
+    const { client, limit, cleanup, exec, logged } = await started();
+    const result = exec();
+    limit.abort();
+    await turn();
+    client.sweepChannel.write('a forced command, still going');
+    cleanup.abort();
+    await expect(result).rejects.toMatchObject({ code: 'timeout' });
     expect(logged()).toMatchObject([{ reason: 'timeout' }]);
+  });
+
+  it('ACT-134 never sends STOP, so nothing can be left frozen however the sweep ends', () => {
+    expect(SWEEP_SCRIPT).not.toMatch(/kill[^\n]*STOP/u);
   });
 
   it('ACT-134 sweeps a command the server had not confirmed yet, and gives it no input afterwards', async () => {
@@ -180,7 +194,7 @@ describe('a call that passes its limit', () => {
 });
 
 describe('a call that ends inside its limit', () => {
-  it('ACT-28 ACT-134 opens no second channel, sends the command as it was given and signals nothing', async () => {
+  it('ACT-28 ACT-134 opens no second channel and sends the command as it was given', async () => {
     const { client, limit, exec, logged } = await started();
     const result = exec();
     answerChannel(client.channel, { stdout: 'out', stderr: 'err', exitCode: 7 });
@@ -193,7 +207,6 @@ describe('a call that ends inside its limit', () => {
     limit.abort();
     expect(client.execs.map(({ command }) => command)).toStrictEqual([COMMAND]);
     expect(client.channel.written).toStrictEqual(['input']);
-    expect(client.channel.signals).toStrictEqual([]);
     expect(logged()).toStrictEqual([]);
   });
 

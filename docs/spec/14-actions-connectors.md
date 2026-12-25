@@ -1,6 +1,6 @@
 # 14 Action connectors
 
-<!-- cspell:ignore logind nohup setsid -->
+<!-- cspell:ignore dropbear logind nohup setsid -->
 
 > **Status: the interface (14.1), the `http` connector (14.2), the `graph` credential adapter
 > (14.3), the `sql` connector (14.4), the `ssh` connector (14.5), the `winrm` connector (14.6)
@@ -366,9 +366,11 @@ the refresh token or the access token.
   metacharacter or a line break (ACT-35), which is what makes the flag and its four controls the
   honest name for a target that is a shell.
 - **ACT-134** At its limit (ACT-59) an `ssh` call ends every process it started on the server,
-  children, detached children and `sudo` commands included. `KILL` on the channel cannot do that:
-  the server passes it to the one process it started, as the login. So vaultgate opens a second
-  exec channel on the same connection and runs one fixed script of its own there, the sweep:
+  children, detached children and `sudo` commands included. Closing the connection ends none of
+  them. Nor would a `signal` request on the channel: `ssh2` drops one made after standard input
+  was closed, which is always the case here, OpenSSH refuses one for a root login, and it would
+  not reach a `sudo` command or a detached child. So vaultgate opens a second exec channel on the
+  same connection and runs one fixed script of its own there, the sweep:
   - _When._ Only at the limit. A call that ends inside it opens one channel, its command goes to
     the server exactly as the allowlist matched it (ACT-34, ACT-39), and whatever it left running
     on purpose, such as a `nohup` job, is left alone. A call whose limit passes before its
@@ -377,22 +379,28 @@ the refresh token or the access token.
     of the caller's, the target's or the vault's is in it, and a caller who sends the same command
     is still held to the allowlist. It needs nothing on the server beyond `/bin/sh` and the
     standard POSIX tools.
-  - _What it ends._ Everything under the server process of this connection except the sweep
-    itself; every process in a session (`setsid`) one of those opened; and what carries the
-    systemd scope of this login or, where there is none, this connection's `SSH_CONNECTION`
-    value. Another connection's processes, including an earlier call's, are never touched.
-  - _How._ Every process is stopped, again until no new one appears, and then killed, so no shell
-    goes on to its next step. One the login may not signal is signalled through `sudo -n`. If any
-    is still left, `loginctl kill-session` ends the login session, which logind allows a user for
-    their own session and which reaches root's processes with no `sudo` rule.
-  - _What the caller sees._ `timeout`, at the limit. The sweep carries on behind that answer with
-    a limit of its own of 10 seconds, and the connection closes when it ends.
-  - _When it cannot._ The channel's `KILL` is still sent, and a warning in the log names what was
-    left. That is so where the server refuses a second channel (`MaxSessions 1`), has no POSIX
-    shell, or has neither systemd nor a `sudo` rule that lets the login signal a root process it
-    started. An account with a forced command (`command=`, `ForceCommand`) runs that command
-    again instead of the sweep. Work handed to something else that runs it, such as a service
-    manager, a container engine or `at`, was not started by the call and is not ended.
+  - _What it ends._ Everything under the server process of this connection (the nearest `sshd` or
+    `dropbear` above the sweep, which a login shell may stand between) except the sweep itself;
+    every process in a session (`setsid`) one of those opened; and what carries the systemd scope
+    of this login or, where there is none, this connection's `SSH_CONNECTION` value. Another
+    connection's processes, including a `nohup` job an earlier call left, are not the call's.
+  - _How._ It kills, parents before children, so a shell is dead before the step it was waiting
+    for is and never goes on to the next, and it looks again until nothing is left. It never stops
+    a process first, so a sweep cut short leaves nothing frozen with its locks held. If the login
+    may not signal one of them, they are killed through `sudo -n`. If any is still left,
+    `loginctl kill-session` ends the login session, which logind allows a user for their own
+    session and which reaches root's processes with no `sudo` rule.
+  - _What the caller sees._ `timeout`, at the limit. The sweep carries on behind that answer. If
+    it takes longer than 30 seconds the connection closes and it finishes by itself.
+  - _When it cannot._ A warning in the log says what may be left. That is so where the server
+    refuses a second channel (`MaxSessions 1`), has no POSIX shell, or is not one the sweep can
+    find its own connection on; and where a root process is left that neither `sudo` nor systemd
+    lets the login end. An account with a forced command (`command=`, `ForceCommand`) runs that
+    command again instead of the sweep.
+  - _What it does not see._ Work handed to something else that runs it, such as a service manager,
+    a container engine or `at`: the call did not start that. And, on a server without systemd, a
+    root process that detached itself and whose parent has gone, because nothing ties it to the
+    connection any more.
 
 ## 14.6 `winrm`
 

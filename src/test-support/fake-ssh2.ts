@@ -35,11 +35,6 @@ export class FakeSsh2Channel {
   readonly #error: ErrorListener[] = [];
   readonly stderr = new FakeStream();
   readonly written: string[] = [];
-  readonly signals: string[] = [];
-  /**
-  Makes `signal` throw, as a channel the server has already closed does.
-  */
-  isBroken = false;
 
   on(event: 'data', listener: DataListener): void;
   on(event: 'exit', listener: ExitListener): void;
@@ -67,13 +62,6 @@ export class FakeSsh2Channel {
 
   end(data: string): void {
     this.written.push(data);
-  }
-
-  signal(name: string): void {
-    this.signals.push(name);
-    if (this.isBroken) {
-      throw new Error('the channel is already gone');
-    }
   }
 
   write(text: string): void {

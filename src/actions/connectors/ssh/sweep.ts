@@ -1,40 +1,41 @@
 /**
- * Ending a call that passed its limit (ACT-134). `KILL` on the channel reaches
- * the one process the server started for it: not its children, and not a
- * `sudo` command, which the login may not signal. So a second channel on the
- * same connection runs the fixed script of `sweep-script.ts`, which ends
- * everything the call started. Where that cannot be done (the server refuses a
- * second channel, or has no POSIX shell) the channel's `KILL` is still sent,
- * and the operator's log says that something may be left.
+ * Ending a call that passed its limit (ACT-134). Closing the connection ends
+ * nothing on the server, and a `signal` request on the channel cannot do it
+ * either: `ssh2` drops one made after the standard input was closed, OpenSSH
+ * refuses one for a root login, and it would not reach `sudo` commands or
+ * detached children. So a second channel on the same connection runs the fixed
+ * script of `sweep-script.ts`, which ends everything the call started. If the
+ * sweep's own limit passes, the connection closes and the script finishes by
+ * itself. Whenever something may be left, the operator's log says so.
  */
 import { ActionError } from '../../errors.ts';
+import { Capture } from '../capture.ts';
 
 import { execute } from './exec.ts';
 import { messageOf } from './failures.ts';
-import { SWEEP_CLEAN, SWEEP_COMMAND, SWEEP_SCRIPT, SWEEP_SESSION } from './sweep-script.ts';
+import {
+  SWEEP_CLEAN,
+  SWEEP_COMMAND,
+  SWEEP_SCRIPT,
+  SWEEP_SESSION,
+  SWEEP_STARTED,
+} from './sweep-script.ts';
 
-import type { SshDriverChannel, SshDriverClient } from './driver.ts';
+import type { SshDriverClient } from './driver.ts';
 import type { SshCommand, SshResult } from './session.ts';
 import type { Logger } from '../../../logger.ts';
 
 /**
-The sweep starts when the call has no time left, so it has a short limit of its own, as WinRM's clean-up does (ACT-90).
+The sweep starts when the call has no time left, so it has a limit of its own, as WinRM's clean-up does (ACT-90).
+It is long because the server is often overloaded by then, and the caller already has its answer.
 */
-const SWEEP_TIMEOUT_MS = 10_000;
+const SWEEP_TIMEOUT_MS = 30_000;
 
 export function sweepSignal(): AbortSignal {
   return AbortSignal.timeout(SWEEP_TIMEOUT_MS);
 }
 
 const SWEEP: SshCommand = { command: SWEEP_COMMAND, stdin: SWEEP_SCRIPT, captureBytes: 4096 };
-
-function kill(channel: SshDriverChannel | undefined): void {
-  try {
-    channel?.signal('KILL');
-  } catch {
-    // The channel was already gone; the call ends as `timeout` either way.
-  }
-}
 
 /**
  * What the sweep could not end, or nothing. Only the script's own words are
@@ -52,7 +53,7 @@ function leftBy({ exitCode, stdout }: SshResult): string | undefined {
 }
 
 /**
-Why the sweep never ran: the library's own words when the server refused the channel, else the code.
+Why the sweep never answered: the library's own words when the server refused the channel, else the code.
 */
 function reasonOf(error: unknown): string {
   if (error instanceof ActionError) {
@@ -63,14 +64,13 @@ function reasonOf(error: unknown): string {
 }
 
 async function sweep(client: SshDriverClient, signal: AbortSignal): Promise<string | undefined> {
+  const stdout = new Capture(SWEEP.captureBytes);
   try {
-    const atLimit = (channel: SshDriverChannel | undefined): Promise<void> => {
-      kill(channel);
-      return Promise.resolve();
-    };
-    return leftBy(await execute(client, SWEEP, { signal, atLimit }));
+    return leftBy(await execute(client, SWEEP, { signal, stdout }));
   } catch (error) {
-    return reasonOf(error);
+    return stdout.bytes.includes(SWEEP_STARTED)
+      ? 'the sweep has not finished and goes on by itself'
+      : reasonOf(error);
   }
 }
 
@@ -80,14 +80,9 @@ export interface SweepContext {
   readonly signal: () => AbortSignal;
 }
 
-export async function endCall(
-  { client, logger, signal }: SweepContext,
-  channel: SshDriverChannel | undefined,
-): Promise<void> {
+export async function endCall({ client, logger, signal }: SweepContext): Promise<void> {
   const reason = await sweep(client, signal());
-  if (reason === undefined) {
-    return;
+  if (reason !== undefined) {
+    logger.warn({ reason }, 'a timed-out ssh command may have left a process running');
   }
-  kill(channel);
-  logger.warn({ reason }, 'a timed-out ssh command may have left a process running');
 }
