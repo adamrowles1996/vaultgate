@@ -86,6 +86,19 @@ else
   pass "an unknown argument is refused"
 fi
 
+# The CLI pins come from the release being installed (DEP-5), and nothing else in its file runs.
+release_pins() {
+  local RELEASE_DIR="$1" BW_VERSION="" BW_SHA256_AMD64="" BW_SHA256_ARM64=""
+  use_release_bw_pins
+  echo "$BW_VERSION $BW_SHA256_AMD64 $BW_SHA256_ARM64"
+}
+mkdir -p "$work/release"
+printf 'exit 9\nBW_VERSION="2026.9.0"\nBW_SHA256_AMD64="aa11"\nBW_SHA256_ARM64="bb22"\n' >"$work/release/install.sh"
+expect_equal "the CLI pins are the release's own, and only they are read" \
+  "$(release_pins "$work/release")" "2026.9.0 aa11 bb22"
+expect_equal "this install.sh holds its pins in the form that is read" \
+  "$(release_pins "$root")" "$BW_VERSION $BW_SHA256_AMD64 $BW_SHA256_ARM64"
+
 printf 'VAULTGATE_PUBLIC_URL=https://replace-with-your-domain\nVAULTGATE_SECRET_KEY=abc\n' >"$work/env-url"
 printf 'VAULTGATE_PUBLIC_URL=https://vault.example\nVAULTGATE_SECRET_KEY=@SECRET_KEY@\n' >"$work/env-key"
 printf 'VAULTGATE_PUBLIC_URL=https://vault.example\nVAULTGATE_SECRET_KEY=abc\n#VAULTGATE_BW_PASSWORD=\n' >"$work/env-ready"

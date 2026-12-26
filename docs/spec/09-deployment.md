@@ -40,7 +40,10 @@ private interface.
   each installed binary once (`node --version`, `bw --version` with the CLI's app data pointed at
   the scratch directory) and stops if either fails. It reads `/etc/os-release` field by field
   rather than sourcing it, so the file's own `VERSION` cannot replace the release being installed;
-  `scripts/test-install-sh.sh` checks this against a fake os-release in CI.
+  `scripts/test-install-sh.sh` checks this against a fake os-release in CI. The CLI version and
+  digests are those in the `install.sh` inside the release being installed, not those of the
+  script being run: the download's file name comes from that release's `deploy/lib/runtime.sh`,
+  so the two always match, and installing an earlier release puts its CLI back too.
 - **DEP-13** With `--cap-login-sessions`, for a host that runs nothing but vaultgate, the script
   installs `deploy/systemd/user-.slice.d/50-vaultgate-headroom.conf` as
   `/etc/systemd/system/user-.slice.d/50-vaultgate-headroom.conf` (`MemoryHigh=768M`,

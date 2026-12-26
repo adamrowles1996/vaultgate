@@ -14,8 +14,7 @@
 # --cap-login-sessions caps login sessions on a dedicated host (DEP-13); re-runs keep both current.
 # Re-running upgrades in place. An existing /etc/vaultgate/vaultgate.env is never overwritten;
 # --with-code-sidecar only appends the two code connector settings when they are absent.
-# scripts/test-install-sh.sh sources this file (the guard at the end keeps main from running) to
-# check the argument and operating-system logic.
+# scripts/test-install-sh.sh sources this file; the guard at the end keeps main from running.
 set -euo pipefail
 
 REPO="adamrowles1996/vaultgate"
@@ -49,10 +48,7 @@ parse_arguments() {
         VERSION="$2"
         shift 2
         ;;
-      --with-code-sidecar)
-        WITH_CODE_SIDECAR=1
-        shift
-        ;;
+      --with-code-sidecar) WITH_CODE_SIDECAR=1 && shift ;;
       --cap-login-sessions) CAP_LOGIN_SESSIONS=1 && shift ;;
       -h | --help)
         echo "usage: install.sh [--version X.Y.Z] [--with-code-sidecar] [--cap-login-sessions]   (VAULTGATE_VERSION=X.Y.Z also works)"
@@ -147,6 +143,12 @@ fetch_release() {
   [ -f "${RELEASE_DIR}/dist/main.js" ] || die "unexpected tarball layout: ${RELEASE_DIR}/dist/main.js missing"
 }
 
+# Takes the CLI pins from the release's own install.sh, which match its runtime.sh (DEP-5).
+use_release_bw_pins() {
+  # shellcheck source=/dev/null
+  . <(grep -E '^BW_(VERSION|SHA256_AMD64|SHA256_ARM64)="[0-9a-f.]+"$' "${RELEASE_DIR}/install.sh")
+}
+
 create_service_user() {
   step "Creating system user ${SERVICE_USER} and ${DATA_DIR}"
   if getent passwd "$SERVICE_USER" >/dev/null; then
@@ -220,12 +222,11 @@ install_service() {
   install -m 0644 -o root -g root "${RELEASE_DIR}/deploy/systemd/vaultgate.service" \
     /etc/systemd/system/vaultgate.service
   systemctl daemon-reload
+  systemctl enable vaultgate
   if has_placeholders "${CONFIG_DIR}/vaultgate.env"; then
-    systemctl enable vaultgate
     STARTED=0
     info "enabled but not started: placeholders remain in ${CONFIG_DIR}/vaultgate.env"
   else
-    systemctl enable vaultgate
     # restart rather than enable --now so an upgrade picks up the new release too.
     systemctl restart vaultgate
     STARTED=1
@@ -276,12 +277,11 @@ main() {
   # shellcheck source=deploy/lib/runtime.sh
   . "${RELEASE_DIR}/deploy/lib/runtime.sh"
   ensure_node
+  use_release_bw_pins
   ensure_bw
   create_service_user
   CODE_SIDECAR=0
-  if wants_code_sidecar; then
-    load_code_sidecar
-  fi
+  if wants_code_sidecar; then load_code_sidecar; fi
   # The sidecar's fallible steps run before the core's current symlink moves.
   [ "$CODE_SIDECAR" -eq 0 ] || stage_code_sidecar
   install_release
