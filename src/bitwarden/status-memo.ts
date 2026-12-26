@@ -4,7 +4,8 @@
  * `/status`, every session's start-up checks), and Bitwarden CLI 2026.9.0
  * re-reads and re-parses its whole state file under the file lock for each
  * state access a command makes, so a poll is not cheap: a herd of them is
- * what starves the lock until `bw serve` exits (VAULT-20). While the backend
+ * what starves the lock until `bw serve` exits (VAULT-20). 2026.11.2 re-reads
+ * only a changed file but still writes it once per status call. While the backend
  * is not ready the answer is `unavailable` with no call at all; while it is
  * ready one live answer is shared by every caller for `maxAgeMs`, and a call
  * already in flight is joined rather than repeated.

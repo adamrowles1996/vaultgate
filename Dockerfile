@@ -16,21 +16,21 @@ ARG TARGETARCH
 # The release publishes no checksum file, so the digests were computed from the
 # downloaded assets when the version was pinned. Keep equal to install.sh;
 # src/bitwarden/versions.test.ts checks that and the minimum (COMPAT-1).
-ARG BW_VERSION=2026.9.0
-ARG BW_SHA256_AMD64=580c1deec8345b19dbac7f8b02babb6cc4fe250c69c567e29061f727f1e40768
-ARG BW_SHA256_ARM64=3f474cc34b701a1cebdd486009870038b034343afb83095607422cdad4c3653a
+ARG BW_VERSION=2026.11.2
+ARG BW_SHA256_AMD64=977bd4e52e0164285cd0567fc1767d5ce768eb325ca3cf6fde07ae0782f480c1
+ARG BW_SHA256_ARM64=194bb99a8c676440568a432d7411268e4cab5f8eed5a72facf21645f6f2e8730
 
 FROM node:26-bookworm-slim@sha256:582460f614631b59b824ac6020533b9bf339c7fdf3a6d7db31abb6b4065f0212 AS bw-amd64
 ARG BW_VERSION
 ARG BW_SHA256_AMD64
 ENV BW_SHA256=${BW_SHA256_AMD64}
-ADD https://github.com/bitwarden/clients/releases/download/cli-v${BW_VERSION}/bw-linux-${BW_VERSION}.zip /tmp/bw.zip
+ADD https://github.com/bitwarden/clients/releases/download/cli-v${BW_VERSION}/bw-bit-linux-${BW_VERSION}.zip /tmp/bw.zip
 
 FROM node:26-bookworm-slim@sha256:582460f614631b59b824ac6020533b9bf339c7fdf3a6d7db31abb6b4065f0212 AS bw-arm64
 ARG BW_VERSION
 ARG BW_SHA256_ARM64
 ENV BW_SHA256=${BW_SHA256_ARM64}
-ADD https://github.com/bitwarden/clients/releases/download/cli-v${BW_VERSION}/bw-linux-arm64-${BW_VERSION}.zip /tmp/bw.zip
+ADD https://github.com/bitwarden/clients/releases/download/cli-v${BW_VERSION}/bw-bit-linux-arm64-${BW_VERSION}.zip /tmp/bw.zip
 
 # The stage alias is built from the target platform; hadolint cannot see that
 # bw-amd64 and bw-arm64 above are already pinned by digest.

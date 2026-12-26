@@ -30,9 +30,9 @@ OS_RELEASE_FILE="${OS_RELEASE_FILE:-/etc/os-release}"
 
 # Bitwarden CLI pin. Keep equal to the Dockerfile; src/bitwarden/versions.test.ts checks it (COMPAT-1).
 # The release publishes no checksum file; these digests were computed from the assets.
-BW_VERSION="2026.9.0"
-BW_SHA256_AMD64="580c1deec8345b19dbac7f8b02babb6cc4fe250c69c567e29061f727f1e40768"
-BW_SHA256_ARM64="3f474cc34b701a1cebdd486009870038b034343afb83095607422cdad4c3653a"
+BW_VERSION="2026.11.2"
+BW_SHA256_AMD64="977bd4e52e0164285cd0567fc1767d5ce768eb325ca3cf6fde07ae0782f480c1"
+BW_SHA256_ARM64="194bb99a8c676440568a432d7411268e4cab5f8eed5a72facf21645f6f2e8730"
 
 step() { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }

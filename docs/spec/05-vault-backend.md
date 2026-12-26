@@ -168,7 +168,8 @@ bitwarden.com (US and EU), self-hosted Bitwarden and Vaultwarden.
   and re-parses its whole state file under the VAULT-20 file lock for every state access, about
   60 ms each for a vault of 1,400 items. So a herd of polls kept that lock held almost all the
   time: in-process state reads lost the race and `bw serve` exited, and polls that arrived during
-  the restart set off the next exit. Supervisor start-up keeps its own `GET /status` (VAULT-5),
+  the restart set off the next exit. CLI 2026.11.2 re-reads the file only when it has changed, but
+  still writes it once for each `GET /status`, so the limit stays. Supervisor start-up keeps its own `GET /status` (VAULT-5),
   which this does not touch.
 
 ## 5.5 Secret material in memory
