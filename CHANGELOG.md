@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `install.sh` installs the Bitwarden CLI that the chosen release pins (DEP-5), not the one pinned
+  in the script being run. With the renamed release file, installing any release up to rc.45 with
+  the current script would otherwise ask for a file that does not exist and stop.
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
   vault's search is loose, and a single match used to answer whatever it was called, so a caller
   could receive a different item's secret. Part of a name, a username or an address is now

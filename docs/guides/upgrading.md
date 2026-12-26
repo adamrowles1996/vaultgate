@@ -42,7 +42,7 @@ moves the `current` symlink and restarts the service. Where the code sidecar is 
 (`--with-code-sidecar`), every re-run upgrades it too, to `/opt/vaultgate-code/<version>`; its
 snapshots and indexes in `/var/lib/vaultgate-code` are kept, and an index built by another
 `semble` version or model revision is rebuilt on its next use. `/etc/vaultgate/vaultgate.env` is never
-overwritten. The installer also updates the Bitwarden CLI when the release pins a newer one; the
+overwritten. The installer also changes the Bitwarden CLI to the version the release pins; the
 process refuses to start with a CLI below its minimum, so a CLI you manage yourself must keep up.
 
 ## Azure Container Apps
@@ -77,6 +77,8 @@ Within a major version, run the previous release again:
 - Compose: set the previous `VAULTGATE_VERSION` and `docker compose up -d`.
 - Linux: `sudo ln -sfn /opt/vaultgate/<previous> /opt/vaultgate/current && sudo systemctl restart vaultgate`;
   with the code sidecar, move `/opt/vaultgate-code/current` back too and restart `vaultgate-code` first.
+  That leaves the Bitwarden CLI, `/usr/local/bin/bw`, as it is, because all releases share it. To put
+  the previous release's CLI back as well, re-run the installer with `--version <previous>` instead.
 - Azure: `az containerapp update … --image …:<previous>`.
 
 This works as long as the newer version applied no migration. Migrations are forward-only and
