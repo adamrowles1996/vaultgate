@@ -77,7 +77,7 @@ ensure_bw() {
       ;;
     *) die "unsupported architecture ${ARCH}" ;;
   esac
-  asset="bw-linux${suffix}-${BW_VERSION}.zip"
+  asset="bw-bit-linux${suffix}-${BW_VERSION}.zip"
   url="https://github.com/bitwarden/clients/releases/download/cli-v${BW_VERSION}/${asset}"
   info "downloading ${url}"
   curl -fsSL --proto '=https' --tlsv1.2 -o "${WORK}/${asset}" "$url"

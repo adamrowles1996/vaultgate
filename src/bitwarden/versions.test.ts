@@ -41,6 +41,15 @@ describe('formatVersion', () => {
 });
 
 describe('version policy', () => {
+  it('COMPAT-1 downloads the same release file name in the Dockerfile and install.sh', () => {
+    const name =
+      pinnedIn('deploy/lib/runtime.sh', /^ {2}asset="(?<version>[a-z-]+)\$\{suffix\}-/m) ?? '';
+    const dockerfile = readFileSync('Dockerfile', 'utf8');
+    expect(name).toMatch(/^bw-/);
+    expect(dockerfile).toContain(`/${name}-\${BW_VERSION}.zip`);
+    expect(dockerfile).toContain(`/${name}-arm64-\${BW_VERSION}.zip`);
+  });
+
   it('COMPAT-1 pins the same CLI version in the Dockerfile and install.sh', () => {
     expect(DOCKERFILE_PIN).toMatch(/^\d+\.\d+\.\d+$/);
     expect(INSTALL_SH_PIN).toBe(DOCKERFILE_PIN);

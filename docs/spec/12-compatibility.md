@@ -45,7 +45,7 @@ confirmation, because no client in use had been shown to answer it.
 
 - **COMPAT-1** The minimum Bitwarden CLI version is recorded in `src/bitwarden/versions.ts`; the
   release pinned in the Dockerfile and in `install.sh` is kept equal, and at or above that
-  minimum, by a test.
+  minimum, by a test, which also keeps the two download file names equal.
 
 ## 12.4 Runtime
 

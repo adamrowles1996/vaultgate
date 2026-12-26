@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The pinned Bitwarden CLI is 2026.11.2 (was 2026.9.0), for the container image and `install.sh`.
+  It re-reads its state file only when the file has changed, so with a test vault of 1,500 items a
+  status call takes about a twelfth of the CPU time and `bw serve` peaks at about 330 MB instead of
+  540 MB. An existing data folder is used as it is. Bitwarden renamed the release file to
+  `bw-bit-linux-*`; the download names follow.
+
 ### Fixed
 
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
