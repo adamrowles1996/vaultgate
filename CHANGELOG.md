@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The relay's `/metadata` routes withhold a text field that looks secret, and the login or the
+  secret in an address, by the rules the metadata tools use (RELAY-18, MCP-18, MCP-23). The item,
+  list and scalar routes still answer them whole.
+- Three more places a secret can sit are recognised in text fields and addresses (MCP-18): a
+  random-looking path segment after one that names it, such as `/reset/<secret>`; a secret written
+  with percent codes; and a login after two slashes that follow other text.
+
 ### Fixed
 
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The

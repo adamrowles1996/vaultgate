@@ -129,16 +129,26 @@ join this surface only on a deployment that enables the layer, for tokens with a
   `sig`, `signature`, `sas`, `auth`, `authorization`, `bearer` or `code` as a word, and whose
   value is non-empty once quotes and braces are dropped (a `key=value` pair counts wherever it
   starts, inside another pair's value or after the `#` of a URL included); or an address with a
-  password in it (`scheme://user:password@host`, with or without the scheme, whose password may
-  hold `;`, `=` and `,`, or
+  password in it (`scheme://user:password@host`, with or without the scheme and whatever comes
+  before the two slashes, whose password may hold `;`, `=` and `,`, or
   `user:password@host` and `user/password@host` at the start of the value or after a space, `:`,
-  `;`, `=` or `,`); or a PEM or PGP private-key armour line; or a bare token of a shape listed
-  below. A value longer than 8,192 characters is withheld unread. Every pattern is bounded so the check is linear in the value's length. This
+  `;`, `=` or `,`); or a path segment that looks random after one that names a secret, as in
+  `/reset/<secret>`; or a PEM or PGP private-key armour line; or a bare token of a shape listed
+  below. The value is read as written and with the percent codes of printable ASCII decoded, up to
+  three times over. A value longer than 8,192 characters is withheld unread. Every pattern is bounded so the check is linear in the value's length. This
   applies to trashed items exactly as to live ones. People store secrets in text fields
   (a "Secret Value" or "API Key" created visible), and metadata must never be able to print
   one; ordinary text values such as usernames, hosts and ids stay readable. `get_secret`
   `custom.<name>` still reads the value, audited. The operator pages withhold the same fields
   (ACT-2, ACT-5).
+
+  A path segment names a secret when its name looks secret by the rules above, or when it has
+  `reset`, `invite`, `invitation`, `activate`, `activation`, `verify`, `verification`, `confirm`,
+  `confirmation`, `magic`, `otp`, `hook`, `hooks`, `webhook` or `webhooks` as a word. The segment
+  after it looks random when it is at least 8 characters long and holds an unbroken run of 8 or more
+  letters and digits with a letter and two digits among them; or when it is 20 characters or longer
+  with upper case, lower case and a digit; or when it holds 24 letters in a row. A random segment
+  with no such name before it stays readable, because it is usually an ordinary id.
 
   The bare tokens are a finite list; a token of any other shape is found only by its field's name
   or a label in the value. Each counts only when no letter, digit, `_` or `-` comes before the

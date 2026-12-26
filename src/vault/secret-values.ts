@@ -7,11 +7,13 @@
  * PostgreSQL keyword strings, Azure storage, service-bus and SAS strings, URL query strings,
  * JSON, HTTP headers) with a secret-looking key and a non-empty value, an address with a password
  * in it (`scheme://user:password@host`, `//user:password@host`, `user:password@host`,
- * `user/password@host`), a PEM or
- * PGP private key, or a bare token of a listed shape (`secret-tokens.ts`). Every pattern is
- * bounded, so the scan stays linear in the length of the value.
+ * `user/password@host`), a path segment that a label before it gives away (`secret-paths.ts`), a
+ * PEM or PGP private key, or a bare token of a listed shape (`secret-tokens.ts`). The value is read
+ * as written and with its percent codes decoded. Every pattern is bounded, so the scan stays linear
+ * in the length of the value.
  */
 import { isSecretLookingName, nameWords } from './secret-names.ts';
+import { hasSecretPathSegment } from './secret-paths.ts';
 import { hasToken } from './secret-tokens.ts';
 
 /**
@@ -40,13 +42,14 @@ const EMBEDDED_PAIR = /([a-z][\w .-]{0,40}?)["']?\s{0,8}=(?=\s{0,8}[="'{}]{0,8}[
 
 /**
 An address carrying a password: `scheme://user:password@host` or the same with no scheme, where
-the user may be empty and the password may hold `;`, `=` and `,` as RFC 3986 allows, or a
+the user may be empty and the password may hold `;`, `=` and `,` as RFC 3986 allows, whatever comes
+before the two slashes, or a
 bare `user:password@host` or `user/password@host` that starts the value or follows a space, `:`,
-`;`, `=` or `,` (so a URL path is never read as a user). Each branch has an anchored start and
-bounded parts, so no start position is retried from inside another.
+`;`, `=` or `,` (so a URL path is never read as a user). Each branch has bounded parts, so the scan
+stays linear.
 */
 const ADDRESS_WITH_PASSWORD =
-  /(?:(?<![^\s:;=,"'(<])\/\/[^\s/@:;=,]{0,128}:[^\s/@]{1,256}|(?<![^\s:;=,])[^\s/@:;=,]{1,128}[:/][^\s/@:;=,]{1,256})@[a-z\d[]/i;
+  /(?:\/\/[^\s/@:;=,]{0,128}:[^\s/@]{1,256}|(?<![^\s:;=,])[^\s/@:;=,]{1,128}[:/][^\s/@:;=,]{1,256})@[a-z\d[]/i;
 
 /**
 The `BEGIN … PRIVATE KEY` armour line of a pasted private key: OpenSSH and PKCS#8 alike, and
@@ -93,16 +96,51 @@ function hasSecretPair(value: string): boolean {
   return false;
 }
 
-/**
-True when a text value embeds a credential: a secret-looking pair, an address with a password, a
-private key or a bare token.
-*/
-export function isSecretLookingValue(value: string): boolean {
+function hasEmbeddedSecret(value: string): boolean {
   return (
-    value.length > MAX_SCANNED_LENGTH ||
     ADDRESS_WITH_PASSWORD.test(value) ||
     PRIVATE_KEY_ARMOUR.test(value) ||
     hasToken(value) ||
-    hasSecretPair(value)
+    hasSecretPair(value) ||
+    hasSecretPathSegment(value, isSecretKey)
   );
+}
+
+/**
+The percent code of a printable ASCII character. Any other code cannot hide a shape listed here,
+and decoding only these never fails on a malformed one.
+*/
+const PERCENT_CODE = /%([2-7][\da-f])/gi;
+
+/**
+How many times percent codes are decoded: an address inside the query of an address inside another.
+*/
+const MAX_DECODES = 3;
+
+function decodePercentCodes(value: string): string {
+  return value.replaceAll(PERCENT_CODE, (_, code: string) =>
+    String.fromCodePoint(Number.parseInt(code, 16)),
+  );
+}
+
+/**
+True when a text value embeds a credential: a secret-looking pair, an address with a password, a
+labelled path segment, a private key or a bare token, as written or behind percent codes.
+*/
+export function isSecretLookingValue(value: string): boolean {
+  if (value.length > MAX_SCANNED_LENGTH || hasEmbeddedSecret(value)) {
+    return true;
+  }
+  let text = value;
+  for (let pass = 0; pass < MAX_DECODES; pass += 1) {
+    const decoded = decodePercentCodes(text);
+    if (decoded === text) {
+      return false;
+    }
+    if (hasEmbeddedSecret(decoded)) {
+      return true;
+    }
+    text = decoded;
+  }
+  return false;
 }

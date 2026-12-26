@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { InMemoryVaultClient } from '../test-support/in-memory-vault-client.ts';
 import {
   relayGet,
   relayHarness,
@@ -7,6 +8,7 @@ import {
   RELAY_SECRET,
   relayText,
   SCOPED_COLLECTION,
+  summary,
 } from '../test-support/relay-fixtures.ts';
 
 async function json(response: Response): Promise<unknown> {
@@ -98,6 +100,51 @@ describe('relay metadata routes', () => {
       expect(harness.logged()).not.toContain(secret);
       expect(JSON.stringify(harness.audit.events)).not.toContain(secret);
     }
+  });
+
+  it('RELAY-18 withholds a secret pasted into an address or a text field, which the full item still holds', async () => {
+    const canary = 'c4n4ry7Zq9';
+    const uris = [
+      'https://app.example.com/login?next=1',
+      `https://svc:${canary}@app.example.com/admin`,
+      `https://app.example.com/reset/${canary}`,
+    ];
+    const pasted = summary(RELAY_ID.database, 'Pasted secrets', {
+      login: { username: 'svc_reader', uris, hasPassword: false, hasTotp: false },
+      customFields: [
+        { name: 'Host', kind: 'text', value: 'db.internal' },
+        { name: 'Api key', kind: 'text', value: canary },
+        { name: 'Notes', kind: 'text', value: `password=${canary}` },
+      ],
+    });
+    const vault = new InMemoryVaultClient([{ summary: pasted, secrets: {} }]);
+    const harness = relayHarness({ vault });
+    const shown = {
+      login: {
+        username: 'svc_reader',
+        uris: [
+          { match: null, uri: 'https://app.example.com/login?next=1' },
+          { match: null, uri: 'https://app.example.com/admin' },
+        ],
+      },
+      fields: [
+        { name: 'Host', value: 'db.internal' },
+        { name: 'Api key', value: null },
+        { name: 'Notes', value: null },
+      ],
+    };
+    const one = await json(await relayGet(harness, `/metadata/object/item/${RELAY_ID.database}`));
+    expect(one).toMatchObject({ data: shown });
+    const list = await json(await relayGet(harness, '/metadata/list/object/items?search=Pasted'));
+    expect(list).toMatchObject({ data: { data: [shown] } });
+    expect(JSON.stringify([one, list])).not.toContain(canary);
+    const full = await json(await relayGet(harness, `/object/item/${RELAY_ID.database}`));
+    expect(full).toMatchObject({
+      data: {
+        login: { uris: uris.map((uri) => ({ match: null, uri })) },
+        fields: pasted.customFields.map(({ name, value }) => ({ name, value })),
+      },
+    });
   });
 
   it('RELAY-18 keeps the scope, lookup and list rules of RELAY-4 and RELAY-6', async () => {

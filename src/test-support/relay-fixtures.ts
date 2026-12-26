@@ -164,6 +164,7 @@ export interface RelayHarness {
 }
 
 export interface RelayHarnessOptions {
+  readonly vault?: InMemoryVaultClient;
   readonly tags?: readonly string[];
   readonly registrations?: RelayRegistrations;
   readonly whoIs?: WhoIs;
@@ -184,7 +185,7 @@ export interface RelayHarnessOptions {
 }
 
 export function relayHarness(options: RelayHarnessOptions = {}): RelayHarness {
-  const vault = relayVault();
+  const vault = options.vault ?? relayVault();
   const audit = new RecordingSink();
   const { logger, lines } = captureLogger();
   let nowMs = Date.parse('2026-10-14T12:00:00.000Z');
