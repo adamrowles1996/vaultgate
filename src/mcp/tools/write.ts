@@ -207,7 +207,13 @@ const updateInput = z.strictObject({
   item_id: itemIdSchema,
   name: z.string().min(1).optional(),
   username: z.string().optional(),
-  uris: z.array(z.string()).optional(),
+  uris: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Replaces every address of the login. When redacted_uris names one, read it with ' +
+        'get_secret first, or the part withheld is lost.',
+    ),
   notes: z.string().optional(),
   folder_id: z.string().nullable().optional(),
   favorite: z.boolean().optional(),

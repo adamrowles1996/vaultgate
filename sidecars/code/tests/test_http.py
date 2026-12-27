@@ -13,6 +13,7 @@ import archives
 import childtargets
 import repo
 from client import Client
+from vaultgate_code.server import Handler
 
 Serve = Callable[..., Client]
 SMALL = [
@@ -253,3 +254,19 @@ def test_a_client_that_leaves_early_does_not_break_the_server(serve: Serve) -> N
         sock.connect(client.address)
         sock.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\n\r\n")
     assert client.call("GET", "/v1/health")[0] == 200
+
+
+def test_a_response_write_failure_closes_the_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ACT-113: a write error closes the connection without trying to linger or write again."""
+    handler = object.__new__(Handler)
+    handler.close_connection = False
+    calls: list[int] = []
+
+    def broken_response(status: int) -> None:
+        calls.append(status)
+        raise BrokenPipeError
+
+    monkeypatch.setattr(handler, "send_response", broken_response)
+    handler._respond(200, {"ok": True}, unread=True)
+    assert handler.close_connection is True
+    assert calls == [200]

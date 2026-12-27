@@ -96,10 +96,12 @@ where another local user on an admitted node must be kept out, so are caller tok
   lists included, MUST be answered `404` with `{"success":false,"message":"Unknown route."}`.
 
 - **RELAY-6** A term that is a UUID MUST read that item; any other term MUST be the vault's own
-  search (name, username, URI) filtered to the scope. One match is the answer. Several matches of
-  which exactly one has the term as its name, ignoring case and surrounding space, answer that
-  one; otherwise the answer is `400` with `bw serve`'s own message, beginning
-  `More than one result was found.` and listing the ids. No match is `404` `Not found.` A term
+  search filtered to the scope. The search is loose: it also matches part of a name, a username, a
+  URI or a note. So an item or scalar route MUST answer only an item whose name is the term,
+  ignoring case and surrounding space, even when the search finds a single item. Two or more items
+  of that name are `400` with `bw serve`'s own message, beginning
+  `More than one result was found.` and listing their ids. No item of that name is `404`
+  `Not found.`, whatever else the search found. A term
   MUST be non-blank and at most 200 characters (`400` otherwise). The list route MUST require a
   term and MUST refuse with `400` a search matching more than 20 in-scope items.
 - **RELAY-7** An item MUST be answered as `bw serve` answers it for the fields vaultgate models
@@ -166,8 +168,9 @@ already gave.
   of 15.3 with its reason, and `relay.status`, `relay.sync`, `relay.list`, `relay.item`,
   `relay.list_metadata`, `relay.item_metadata` or `relay.secret` for every routed request, each
   with the caller's node name and address, and for item reads the item id and, for scalars, the
-  field. Each list route records one event per item it answers. A lookup that finds nothing or several items records the term. No event MAY
-  carry a secret value.
+  field. Each list route records one event per item it answers. A lookup that answers no item
+  records the term and the reason: `not_found`, `other_name` when the search found only items with
+  another name, or `ambiguous`. No event MAY carry a secret value.
 - **RELAY-9** Each node MUST be limited to 300 requests per minute (a token bucket); a request over
   the limit MUST be answered `429` with `Retry-After` and recorded as `relay.denied`.
 - **RELAY-10** `/status` MUST report the vault's lock state (`unlocked`, `locked` or
@@ -181,7 +184,7 @@ already gave.
   function the composition layer passes it (RELAY-14); it MUST NOT import `src/bitwarden/`, `src/storage/` or
   another feature, and no feature but the composition layer MAY import it.
 
-## 15.7 Registered fleet nodes (RELAY-19 to RELAY-21)
+## 15.7 Registered fleet nodes (RELAY-19 to RELAY-22)
 
 The following requirements supersede the tag-only and full-scope clauses
 above in enforcement mode. See [registration and rollout](../relay-registrations.md)
@@ -193,12 +196,21 @@ for the trusted publisher contract and the explicit log-only migration.
   Registration is operator supplied; a tag, name, header or client-side
   marker MUST NOT establish it. Explicit log-only mode MUST record what
   enforcement would refuse while preserving legacy admission.
-- **RELAY-20** Enforcement MUST reject whole-vault configuration and
-  intersect global item/collection scope with the registration on every
-  read route. Tailnet-control names MUST be excluded in both modes.
-- **RELAY-21** Registered MCP tokens MUST be bounded by registration scope,
-  live consent and registration expiry. Item-unrestricted MCP vault scopes
-  MUST NOT be issued to registered nodes. No refresh token is issued.
+- **RELAY-20** Enforcement MUST intersect the global item/collection scope
+  with a scoped registration's items and collections on every read route.
+  Tailnet-control names MUST be excluded in both modes.
+- **RELAY-21** A scoped registration's MCP tokens MUST be bounded by its
+  `mcpScopes`, live consent and registration expiry. Item-unrestricted MCP
+  vault scopes MUST NOT be issued to a scoped registration. No refresh token
+  is issued.
+- **RELAY-22** A registration MAY instead be `"access": "full"`, carrying no
+  item, collection or scope list. It MUST read the whole global scope on
+  every read route (still excluding tailnet-control names), and its
+  `/mcp/token` MUST carry every registry scope, as an unregistered caller's
+  token does in log-only mode, under live consent and capped at the
+  registration's expiry. A full-access record MUST be refused if it carries
+  any list. Enforcement MUST accept a whole-vault global scope
+  (`VAULTGATE_RELAY_ALL_ITEMS`): admission still needs a registration.
 
 ## 15.7a Caller tokens (RELAY-22 to RELAY-24)
 

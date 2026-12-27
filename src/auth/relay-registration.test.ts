@@ -69,6 +69,36 @@ describe('trusted relay registration file', () => {
     expect(() => parseRegistrations(' '.repeat(1024 * 1024 + 1))).toThrow('size limit');
   });
 
+  it('RELAY-22 accepts a full-access record only without item, collection or scope lists', () => {
+    const full = {
+      nodeId: 'n-full',
+      sessionId: 'fleet-session-2',
+      expiresAt: 2000,
+      access: 'full',
+    };
+    const scoped = { ...RECORD, nodeId: 'n-scoped', access: 'scoped' };
+    expect(
+      parseRegistrations(JSON.stringify({ version: 1, registrations: [full, scoped, RECORD] })),
+    ).toStrictEqual([full, scoped, RECORD]);
+    for (const registrations of [
+      [{ ...full, items: [] }],
+      [{ ...full, collections: [] }],
+      [{ ...full, mcpScopes: ['vault:read'] }],
+      [{ ...full, access: 'all' }],
+      [{ ...full, expiresAt: 0 }],
+      [{ ...RECORD, access: 'full' }],
+      [{ ...RECORD, access: 'scoped', mcpScopes: ['vault:write'] }],
+      [full, { ...full, sessionId: 'another' }],
+    ]) {
+      expect(() => parseRegistrations(JSON.stringify({ version: 1, registrations }))).toThrow();
+    }
+    const source = fileRegistrations('enforce', '/registry.json', () =>
+      JSON.stringify({ version: 1, registrations: [full] }),
+    );
+    expect(source.find('n-full', 1999)).toStrictEqual({ registration: full });
+    expect(source.find('n-full', 2000)).toStrictEqual({ problem: 'expired' });
+  });
+
   it('RELAY-19 uses the disk reader by default and reports its failure', () => {
     expect(
       fileRegistrations('enforce', '/nonexistent/relay-fixture.json').find('n', 0),

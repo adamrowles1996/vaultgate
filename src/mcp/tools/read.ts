@@ -4,11 +4,11 @@
 import { z } from 'zod';
 
 import { fail, ok } from '../../result.ts';
+import { isRedactedField } from '../../vault/secret-fields.ts';
 
 import { defineTool, READ_ONLY, type Tool, ToolError, type ToolRun } from './definition.ts';
 import {
   folderSchema,
-  isRedactedField,
   itemIdSchema,
   itemSummarySchema,
   itemTypeSchema,

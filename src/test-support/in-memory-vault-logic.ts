@@ -57,7 +57,7 @@ function text(value: string | undefined): SecretValue | undefined {
 }
 
 const SECRET_LOOKUPS: {
-  readonly [K in SecretField['kind']]: (
+  readonly [K in Exclude<SecretField['kind'], 'uri'>]: (
     secrets: ItemSecrets,
     field: Extract<SecretField, { kind: K }>,
   ) => SecretValue | undefined;
@@ -74,8 +74,14 @@ const SECRET_LOOKUPS: {
   customField: (secrets, field) => text(secrets.hiddenFields?.[field.name]),
 };
 
-export function secretLookup(secrets: ItemSecrets, field: SecretField): SecretValue | undefined {
+export function secretLookup(
+  { summary, secrets }: StoredItem,
+  field: SecretField,
+): SecretValue | undefined {
   switch (field.kind) {
+    case 'uri': {
+      return text(summary.login?.uris[field.position - 1]);
+    }
     case 'password': {
       return SECRET_LOOKUPS.password(secrets, field);
     }

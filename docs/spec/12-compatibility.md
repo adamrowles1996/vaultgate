@@ -5,7 +5,7 @@
 | Item                 | Supported                                                                                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | MCP protocol version | `2026-07-28` (primary); earlier versions the SDK negotiates, down to `2025-06-18`.                                           |
-| Transport            | Streamable HTTP. No SSE-only legacy transport, no stdio.                                                                     |
+| Transport            | Streamable HTTP. One JSON-RPC message per request (MCP-22). No SSE-only legacy transport, no stdio.                          |
 | Authorization        | OAuth 2.1 (draft-ietf-oauth-v2-1-13), RFC 6750, 8414, 8707, 9728, 9207, 7591, 7009, Client ID Metadata Documents (draft-00). |
 | Client registration  | CIMD, pre-registered, DCR (public clients only).                                                                             |
 | Token formats        | Opaque reference tokens only. No JWT access tokens.                                                                          |

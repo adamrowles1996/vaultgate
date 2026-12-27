@@ -72,3 +72,7 @@ loosening a gate is a separate pull request with its own justification.
 - **QG-11** `main` is protected: pull requests only, required checks (`quality`, `test`,
   `build-and-smoke`, `pr-title`, `dependency-review`, CodeQL), linear history, conversation
   resolution, no force pushes, administrators included.
+- **QG-12** Two versions the installer downloads are pinned by hand, because Dependabot does not
+  see them. Before each release, compare them with the current upstream releases, and raise a
+  version and its SHA-256 together: the Bitwarden CLI (`BW_VERSION` in `install.sh` and the
+  `Dockerfile`) and pip (`CODE_PIP_VERSION` in `deploy/lib/code-sidecar.sh`).

@@ -1,7 +1,8 @@
 /**
  * What a sidecar refusal means to the agent (ACT-111, ACT-112, §13.16). The
  * path, chunk and text codes pass through under their own names; a malformed
- * path or range is `invalid_arguments`; an index that failed to build is
+ * path or range is `invalid_arguments`; a merge that does not fit in the sidecar's
+ * memory is `search_too_large`, naming the repositories; an index that failed to build is
  * `index_not_ready` with `state: failed` and the reason code, never a
  * message; anything else the protocol did not promise is a `connector_fault`.
  */
@@ -46,6 +47,9 @@ function fromRefusal(code: string, repo: string): ActionError {
   }
   if (INVALID.has(code)) {
     return new ActionError('invalid_arguments', { problem: code });
+  }
+  if (code === 'search_too_large') {
+    return new ActionError(code, { repo });
   }
   return BUILD_FAILURES.has(code)
     ? new ActionError('index_not_ready', { state: 'failed', repo, reason: code })

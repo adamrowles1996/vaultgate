@@ -53,8 +53,10 @@ export interface RelayTokenRequest {
     readonly nodeId?: string;
     readonly sessionId?: string;
     readonly expiresAt: number;
-    readonly mcpScopes: readonly string[];
-  };
+  } & (
+    | { readonly access: 'full' }
+    | { readonly access?: 'scoped' | undefined; readonly mcpScopes: readonly string[] }
+  );
   readonly node: string;
   readonly ip: string;
 }
@@ -82,23 +84,33 @@ The issued token, or `undefined` when the client is unknown or revoked or has no
 */
 export type IssueRelayToken = (request: RelayTokenRequest) => IssuedRelayToken | undefined;
 
+/**
+ * RELAY-14, RELAY-21, RELAY-22: an unregistered (log-only) or full-access
+ * caller gets every registry scope; a scoped registration gets only what it
+ * lists and the consent allows, never an item-unrestricted vault scope.
+ */
+function grantedScopes(
+  registration: RelayTokenRequest['registration'],
+  consentScopes: readonly string[],
+): readonly string[] {
+  return registration === undefined || registration.access === 'full'
+    ? SCOPES
+    : SCOPES.filter(
+        (scope) =>
+          registration.mcpScopes.includes(scope) &&
+          consentScopes.includes(scope) &&
+          !['vault:read', 'vault:reveal', 'vault:write'].includes(scope),
+      );
+}
+
 function tokenConstraints(
   request: RelayTokenRequest,
   consentScopes: readonly string[],
   at: number,
   ttl: number,
 ): { scopes: readonly string[]; expiresAt: number } {
-  const scopes =
-    request.registration === undefined
-      ? SCOPES
-      : SCOPES.filter(
-          (scope) =>
-            request.registration?.mcpScopes.includes(scope) === true &&
-            consentScopes.includes(scope) &&
-            !['vault:read', 'vault:reveal', 'vault:write'].includes(scope),
-        );
   return {
-    scopes,
+    scopes: grantedScopes(request.registration, consentScopes),
     expiresAt: Math.min(at + ttl, request.registration?.expiresAt ?? Number.MAX_SAFE_INTEGER),
   };
 }

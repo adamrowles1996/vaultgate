@@ -17,6 +17,8 @@ FIXED = {
     "HF_HUB_DISABLE_PROGRESS_BARS": "1",
     "HF_HOME": f"{_UNUSABLE}/huggingface",
     "SEMBLE_CACHE_LOCATION": f"{_UNUSABLE}/semble",
+    # The sidecar already isolates builds in one spawned child; no nested worker pool.
+    "SEMBLE_INDEX_WORKERS": "0",
     "XDG_CACHE_HOME": f"{_UNUSABLE}/cache",
     "TOKENIZERS_PARALLELISM": "false",
     # One thread for the linear algebra under numpy, in the server and in every build child:

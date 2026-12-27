@@ -20,9 +20,9 @@ SIDECAR = Path(__file__).resolve().parents[1]
 JSON_RUNTIME = Path(__file__).with_name("json_runtime.py")
 
 
-@pytest.mark.parametrize("first", ["semble", "vicinity", "orjson", "meteorjson"])
-def test_the_installed_shim_works_before_any_sidecar_import(first: str) -> None:
-    """Fresh isolated Python uses meteorjson for every dependency's legacy import path."""
+@pytest.mark.parametrize("first", ["semble", "vicinity"])
+def test_dependencies_import_without_a_json_shim(first: str) -> None:
+    """Fresh isolated Python imports either dependency without orjson or meteorjson."""
     finished = subprocess.run(  # noqa: S603 - this interpreter and a fixed test helper
         [sys.executable, "-I", str(JSON_RUNTIME), first],
         capture_output=True,
@@ -30,7 +30,7 @@ def test_the_installed_shim_works_before_any_sidecar_import(first: str) -> None:
         check=True,
         timeout=30,
     )
-    assert json.loads(finished.stdout) == {"module": "meteorjson", "version": "3.13.0"}
+    assert json.loads(finished.stdout) == {"semble": "0.9.2", "vicinity": "0.5.0"}
 
 
 PROBE = r"""
@@ -90,9 +90,9 @@ def test_the_linear_algebra_runs_on_one_thread() -> None:
 
 
 def test_semble_is_the_pinned_version() -> None:
-    """ACT-113: the sidecar refuses any semble but 0.6.1, whose internals it replaces."""
+    """ACT-113: the sidecar refuses any semble but 0.9.2, whose internals it replaces."""
     engine.check_semble()
-    with pytest.raises(RuntimeError, match=r"semble 0\.6\.1 is required, found 0\.7\.0"):
+    with pytest.raises(RuntimeError, match=r"semble 0\.9\.2 is required, found 0\.7\.0"):
         engine.check_semble("0.7.0")
 
 
@@ -108,6 +108,10 @@ def test_semble_cache_and_statistics_are_replaced(model_dir: Path) -> None:
     model, directory = engine.pinned_model("/a/path/an/index/recorded")
     assert directory == str(model_dir)
     assert model is engine.pinned_model(None)[0]
+    assert engine.pinned_sparse_model() is engine._MODEL.sparse
+    assert engine.sparse_model_identity() == (
+        "minishlab/shimmer@5340bba846fb05cd1f1b8f027f2659f5fdbf2f06"
+    )
 
 
 def test_the_model_must_be_loaded_first(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,6 +119,25 @@ def test_the_model_must_be_loaded_first(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(engine, "_MODEL", engine._Model())
     with pytest.raises(RuntimeError, match="the model is not loaded"):
         engine.pinned_model()
+    with pytest.raises(RuntimeError, match="the sparse model is not loaded"):
+        engine.pinned_sparse_model()
+
+
+def test_the_sparse_model_is_verified_before_loading(tmp_path: Path, model_dir: Path) -> None:
+    """Missing or modified sparse assets fail before an upstream loader can use them."""
+    from vaultgate_code import fetch_model  # noqa: PLC0415 - test-specific helper
+
+    with pytest.raises(fetch_model.ModelError, match="cannot be read"):
+        engine.use_model(str(tmp_path / "absent"))
+    sparse = model_dir.with_name(model_dir.name + "-sparse")
+    manifest = fetch_model.load_manifest("sparse-model.json")
+    fake = tmp_path / "fake-sparse"
+    fake.mkdir()
+    for entry in manifest.files:
+        (fake / entry.path).write_bytes((sparse / entry.path).read_bytes())
+    (fake / "config.json").write_bytes(b"{}")
+    with pytest.raises(fetch_model.ModelError, match="pinned SHA-256"):
+        engine.use_model(str(tmp_path / "fake"))
 
 
 def test_a_build_failure_other_than_nothing_to_index_is_raised(

@@ -36,7 +36,9 @@ COPY src ./src
 # The standard library alone: fetch_model downloads each pinned file at the
 # pinned revision and refuses any byte that does not match.
 RUN PYTHONPATH=/build/src python3 -m vaultgate_code.fetch_model --dest /opt/vaultgate-code/model \
-  && chmod 0755 /opt/vaultgate-code/model
+  && PYTHONPATH=/build/src python3 -m vaultgate_code.fetch_model --sparse \
+    --dest /opt/vaultgate-code/model-sparse \
+  && chmod 0755 /opt/vaultgate-code/model /opt/vaultgate-code/model-sparse
 
 FROM python:3.12-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e AS grammars
 WORKDIR /build
@@ -62,6 +64,7 @@ RUN groupadd --gid 10002 vaultgate-code \
   && chmod 0700 /var/lib/vaultgate-code
 COPY --from=deps /opt/venv /opt/venv
 COPY --from=model /opt/vaultgate-code/model /opt/vaultgate-code/model
+COPY --from=model /opt/vaultgate-code/model-sparse /opt/vaultgate-code/model-sparse
 COPY --from=grammars /opt/vaultgate-code/grammars /opt/vaultgate-code/grammars
 COPY src /opt/vaultgate-code/src
 RUN python3 -m compileall -q /opt/vaultgate-code/src

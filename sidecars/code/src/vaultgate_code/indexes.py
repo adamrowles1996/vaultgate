@@ -3,7 +3,8 @@
 A variant not yet built is built in the build child, one flight per snapshot and variant; a
 built one is loaded from disk once, one flight per snapshot and variant, and kept in the
 memory budget (`vaultgate_code.memory`); several are merged as `semble`'s MCP server merges
-repositories, and the merge is kept too while its parts stay loaded.
+repositories, and the merge is kept too while its parts stay loaded. A merge that would not fit
+in the memory left under the deployment's limit is refused before it starts.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from vaultgate_code import engine, rules
+from vaultgate_code.errors import search_too_large
 from vaultgate_code.extract import Abandoned
 from vaultgate_code.memory import Name, resident_bytes
 from vaultgate_code.service import Service, abandoned
@@ -21,6 +23,10 @@ if TYPE_CHECKING:
     from semble import SembleIndex
 
     from vaultgate_code.snapshot import Snapshot
+
+# What `SembleIndex.merge` allocates at its peak, beyond the loaded parts, as a multiple of their
+# size on disk: measured at 2.45 with semble 0.9.2, for two and for four indexes of 247 MB.
+MERGE_PEAK = 2.5
 
 
 @dataclass(frozen=True)
@@ -110,6 +116,9 @@ def combined(service: Service, parts: list[Part]) -> SembleIndex | None:
     floor = sum(p.info["storage_bytes"] for p, _ in present)
     with service.loaded.measure_lock:
         service.loaded.reserve(floor, protect)
+        free = service.free_bytes()
+        if free is not None and floor * MERGE_PEAK > free:
+            raise search_too_large()
         before = resident_bytes()
         merged = engine.merge([(p.label, index) for p, index in present])
         size = max(resident_bytes() - before, floor)

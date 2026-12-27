@@ -63,6 +63,10 @@ export type SecretField =
   | { readonly kind: 'password' }
   | { readonly kind: 'totp' }
   | { readonly kind: 'notes' }
+  /**
+  One login address, counted from 1 in the order the summary lists them (MCP-23).
+  */
+  | { readonly kind: 'uri'; readonly position: number }
   | { readonly kind: 'card'; readonly field: 'number' | 'code' }
   | { readonly kind: 'identity'; readonly field: string }
   | { readonly kind: 'sshKey'; readonly field: 'privateKey' }

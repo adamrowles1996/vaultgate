@@ -65,7 +65,7 @@ describe('checks as you go', () => {
     expect(markup).toContain('<span class="mono">db.example.com</span> is refused');
     expect(markup).toContain('the item has no &quot;custom.nope&quot; field');
     expect(markup).toContain('name: a target of that name already exists');
-    expect(markup).toContain('the vault item&#39;s address &quot;not a host!&quot; names no host');
+    expect(markup).toContain('the address chosen from the vault item names no host');
     expect(markup).toContain('<p class="field-error">a target of that name already exists');
     expect(harness.actions.engine.targets.list()).toHaveLength(1);
   });

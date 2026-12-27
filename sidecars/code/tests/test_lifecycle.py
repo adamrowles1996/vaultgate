@@ -256,7 +256,7 @@ def test_health_reports_limits_and_usage(make_service: ServiceFactory, tmp_path:
     )
     health = service.health()
     assert health["protocol"] == 1
-    assert health["semble"] == "0.6.1"
+    assert health["semble"] == "0.9.2"
     assert health["model"] == "minishlab/potion-code-16M-v2"
     assert health["model_revision"] == "e9d2a44ca6a05ac6685f3b23709ea57eb7352d5b"
     assert health["python"].startswith("3.12.")

@@ -55,9 +55,9 @@ class Manifest:
         return self.url.format(model=self.model, revision=self.revision, path=entry.path)
 
 
-def load_manifest() -> Manifest:
-    """Read `model.json`, which ships inside the package."""
-    text = resources.files("vaultgate_code").joinpath("model.json").read_text(encoding="utf-8")
+def load_manifest(name: str = "model.json") -> Manifest:
+    """Read a model manifest shipped inside the package."""
+    text = resources.files("vaultgate_code").joinpath(name).read_text(encoding="utf-8")
     data = json.loads(text)
     files = tuple(ModelFile(**entry) for entry in data["files"])
     return Manifest(data["model"], data["revision"], data["url"], files)
@@ -177,12 +177,14 @@ def main(argv: list[str] | None = None) -> int:
         description="Download the pinned embedding model and verify every file's SHA-256.",
     )
     parser.add_argument("--dest", required=True, type=Path, help="the model directory")
+    parser.add_argument("--sparse", action="store_true", help="fetch the pinned sparse model")
     parser.add_argument(
         "--verify-only", action="store_true", help="check the directory, download nothing"
     )
     args = parser.parse_args(argv)
     try:
-        pinned = verify_dir(args.dest) if args.verify_only else fetch(args.dest)
+        manifest = load_manifest("sparse-model.json") if args.sparse else load_manifest()
+        pinned = verify_dir(args.dest, manifest) if args.verify_only else fetch(args.dest, manifest)
     except (ModelError, OSError) as error:
         sys.stderr.write(f"fetch_model: {error}\n")
         return 1

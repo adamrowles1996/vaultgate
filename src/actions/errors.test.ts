@@ -34,6 +34,7 @@ const CODES = [
   'element_not_found',
   'index_unavailable',
   'index_not_ready',
+  'search_too_large',
   'ref_not_found',
   'path_not_found',
   'chunk_not_found',

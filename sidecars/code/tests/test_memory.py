@@ -123,3 +123,15 @@ def test_settling_keeps_the_newest_variant_larger_than_the_budget() -> None:
     loaded.put(MERGE, index("merged"), 5, {A, B})
     loaded.settle()
     assert (label(loaded.get(B)), loaded.usage()) == ("b", (1, 10))
+
+
+def test_release_drops_everything_and_trims_only_then() -> None:
+    """ACT-107: a build gets the memory of every loaded index; nothing loaded, nothing to trim."""
+    trims: list[int] = []
+    loaded = Loaded(budget=30, trim=lambda: trims.append(1))
+    loaded.release()
+    assert trims == []
+    loaded.put(A, index("a"), 10, set())
+    loaded.put(B, index("b"), 10, set())
+    loaded.release()
+    assert (loaded.usage(), trims) == ((0, 0), [1])

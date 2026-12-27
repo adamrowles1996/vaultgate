@@ -77,8 +77,10 @@ MemoryDenyWriteExecute=yes
 RemoveIPC=yes
 
 # The model, a build child and the loaded indexes (VAULTGATE_CODE_MAX_MEMORY_BYTES,
-# 1 GiB by default) must fit; a build that runs out of memory fails alone.
+# 1 GiB by default) must fit. A build that runs out of memory fails alone: its child is the
+# process the kernel kills, and OOMPolicy keeps systemd from stopping the sidecar with it.
 MemoryMax=2G
+OOMPolicy=continue
 TasksMax=64
 
 [Install]

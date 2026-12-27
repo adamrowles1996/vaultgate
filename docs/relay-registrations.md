@@ -60,6 +60,28 @@ The file format is:
 }
 ```
 
+A registration is either scoped, as above (`"access": "scoped"` may be
+written, and is assumed when `access` is absent), or **full access**:
+
+```json
+{
+  "nodeId": "n-example-stable-id",
+  "sessionId": "registered-fleet-session-or-host",
+  "expiresAt": 1800000000000,
+  "access": "full"
+}
+```
+
+A full-access record carries no `collections`, `items` or `mcpScopes`; the
+schema refuses one that does, so an empty or stale list can never be read as
+a limit. It reads the whole global scope (every item when
+`VAULTGATE_RELAY_ALL_ITEMS=true`, including items created later), still
+without tailnet-control credentials, and `/mcp/token` gives it every registry
+scope, vault scopes included, exactly as log-only mode gives every admitted
+node today, under the client's live consent and capped at the registration's
+expiry. What full access changes is who is admitted, not what they reach:
+under enforcement an unregistered or expired node is refused.
+
 The registrar must obtain the node's **StableID** from the trusted
 Tailscale control plane or local daemon, and bind it to the fleet session
 it launched. Do not accept an assistant's claim as proof of that binding.
@@ -88,9 +110,9 @@ automatic-registration residual.
 ## Enforcement
 
 `VAULTGATE_RELAY_REGISTRATION_MODE=enforce` is the default. Startup
-requires the registration file setting and rejects
-`VAULTGATE_RELAY_ALL_ITEMS=true`. Configure explicit
-`VAULTGATE_RELAY_COLLECTIONS` or `VAULTGATE_RELAY_ITEMS`.
+requires the registration file setting. `VAULTGATE_RELAY_ALL_ITEMS=true`
+is accepted with enforcement: every node must still hold a registration,
+and only full-access registrations read past their own lists.
 
 Each request still passes origin, host, LocalAPI, tag, router and source
 address checks. The daemon's StableID must then have an unexpired
@@ -100,7 +122,8 @@ The complete document is validated on each request; no last-known-good
 snapshot silently outlives a failure.
 
 Every scalar, item, list and metadata lookup uses the intersection of
-the global scope and the node's item/collection scope. Credentials whose
+the global scope and a scoped node's item/collection scope, or the whole
+global scope for a full-access node. Credentials whose
 names contain `Tailscale` or `tailnet` are always excluded, including
 `Tailscale Admin Key` and the cloud join-key items. Keep every other
 control-plane credential outside the fleet collection and allowlist.
@@ -108,14 +131,16 @@ Names alone are not a reliable classification for a misnamed credential;
 the operator must audit membership before enabling enforcement.
 
 `POST /mcp/token` passes the checked registration to the issuer.
-The token's scopes are the intersection of the registration's explicit
-`mcpScopes`, the scope registry and the client's live consent. Its
+A scoped token's scopes are the intersection of the registration's explicit
+`mcpScopes`, the scope registry and the client's live consent; a full-access
+token carries every registry scope. Its
 expiry never exceeds either the registration expiry or configured token
 lifetime. Empty scope or expired registration issues nothing.
 
-This patch deliberately rejects `vault:read`, `vault:reveal` and
-`vault:write` in registrations: the MCP vault interface does not support
-per-item restrictions, so granting them would bypass this fix.
+Scoped registrations reject `vault:read`, `vault:reveal` and
+`vault:write`: the MCP vault interface does not support per-item
+restrictions, so granting them would bypass the item list. Full-access
+registrations have no item list to bypass and carry them.
 Use the scoped relay read routes for in-process credentials. Action
 scopes still carry the client's existing target grants and policies;
 audit those grants for the requested scope before registering a session.

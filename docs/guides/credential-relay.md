@@ -97,9 +97,11 @@ audit log in category `relay` (`vaultgate audit export`), with the caller's node
 ## Clients
 
 Any client of `bw serve`'s read API works. Point it at `http://<address>:<port>` and drop any
-unlock step: the relay has no `/unlock` and never needs one. Lookups take an item id or a name. A
-name that matches several items answers the one whose name it is exactly, and otherwise reports
-`More than one result was found.`, as `bw serve` does. TOTP seeds are never returned; the `totp`
+unlock step: the relay has no `/unlock` and never needs one. Lookups take an item id or the
+item's whole name, ignoring case. This is stricter than `bw serve`, which answers a lone match
+whatever it is called: part of a name, a username or an address is `Not found.` here, so a script
+never receives another item's secret. Two items of the same name report
+`More than one result was found.`; use the id. To search, use the list route. TOTP seeds are never returned; the `totp`
 route answers the current code.
 
 ## Access tokens for `/mcp`

@@ -41,6 +41,13 @@ def snapshot_missing(key: str) -> ApiError:
     return ApiError(404, "snapshot_missing", "no snapshot has that key", {"key": key})
 
 
+def search_too_large() -> ApiError:
+    """422: merging the indexes a query names would pass the memory limit."""
+    return ApiError(
+        422, "search_too_large", "these indexes are too large to merge in the memory that is free"
+    )
+
+
 def storage_full() -> ApiError:
     """507: the snapshot cannot fit within the disk caps."""
     return ApiError(507, "storage_full", "the snapshot does not fit within the storage caps")

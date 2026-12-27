@@ -134,6 +134,38 @@ describe('registered relay sessions', () => {
     }
   });
 
+  it('RELAY-22 lets a full-access registration read the whole global scope, never past it', async () => {
+    const full = {
+      nodeId: PEER.nodeId,
+      sessionId: 'fleet-full',
+      expiresAt: registration.expiresAt,
+    };
+    const wholeVault = relayHarness({
+      registrations: policy('enforce', [{ ...full, access: 'full' }]),
+      scope: createScope([], [], true),
+    });
+    for (const id of [RELAY_ID.database, RELAY_ID.note, RELAY_ID.outside, RELAY_ID.mailer]) {
+      expect(await relayStatus(wholeVault, `/object/item/${id}`)).toBe(200);
+    }
+    expect(wholeVault.audit.events).toContainEqual(
+      expect.objectContaining({
+        action: 'relay.item',
+        itemId: RELAY_ID.outside,
+        details: { node: PEER.node, nodeId: PEER.nodeId, sessionId: 'fleet-full' },
+      }),
+    );
+    const bounded = relayHarness({
+      registrations: policy('enforce', [{ ...full, access: 'full' }]),
+    });
+    expect(await relayStatus(bounded, `/object/password/${RELAY_ID.database}`)).toBe(200);
+    expect(await relayStatus(bounded, `/object/password/${RELAY_ID.outside}`)).toBe(404);
+    const foreign = relayHarness({
+      registrations: policy('enforce', [{ ...full, nodeId: 'n-other', access: 'full' }]),
+      scope: createScope([], [], true),
+    });
+    expect(await relayStatus(foreign, `/object/item/${RELAY_ID.outside}`)).toBe(403);
+  });
+
   it('RELAY-21 forwards only the server registration to the issuer and refuses unregistered token requests', async () => {
     const issue = vi.fn(() => ({ clientId: 'client', tokenId: 'prefix', token: {} }));
     const harness = relayHarness({ registrations: policy(), issueMcpToken: issue });

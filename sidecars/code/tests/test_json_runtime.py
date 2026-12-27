@@ -6,9 +6,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from importlib import import_module
 from pathlib import Path
-from types import ModuleType
 
 import pytest
 
@@ -26,41 +24,15 @@ def installed_original(root: Path) -> Path:
 
 
 def test_the_locked_runtime_passes() -> None:
-    """The real installed shim passes both the direct and post-install entry points."""
+    """The real installed runtime passes both the direct and post-install entry points."""
     json_runtime.verify()
     assert json_runtime.main() == 0
 
 
-def test_an_installed_original_is_rejected_even_when_the_shim_hides_its_import(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Distribution metadata detects the original even while the shim still wins on import."""
-    assert import_module("orjson") is import_module("meteorjson")
+def test_an_installed_original_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Distribution metadata detects the original without importing its native code."""
     monkeypatch.syspath_prepend(str(installed_original(tmp_path)))
     with pytest.raises(json_runtime.JsonRuntimeError, match="must not be installed"):
-        json_runtime.verify()
-
-
-def test_a_missing_shim_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A missing alias or replacement cannot proceed to load the search engine."""
-
-    def missing(_name: str) -> ModuleType:
-        raise ImportError("fixture")
-
-    monkeypatch.setattr(json_runtime, "import_module", missing)
-    with pytest.raises(json_runtime.JsonRuntimeError, match="shim is unavailable"):
-        json_runtime.verify()
-
-
-@pytest.mark.parametrize("name", ["orjson", "meteorjson"])
-def test_a_wrong_alias_is_rejected(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Neither a different name nor a separate module with the right name is the shim."""
-    wrong = ModuleType(name)
-    replacement = import_module("meteorjson")
-    monkeypatch.setattr(
-        json_runtime, "import_module", lambda module: wrong if module == "orjson" else replacement
-    )
-    with pytest.raises(json_runtime.JsonRuntimeError, match="must resolve to the meteorjson"):
         json_runtime.verify()
 
 

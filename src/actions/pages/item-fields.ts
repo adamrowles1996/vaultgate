@@ -2,8 +2,12 @@
  * The fields of a vault item as the forms offer them (ACT-4, ACT-6): what a
  * credential mapping may name, read off the item's summary, which carries no
  * secret. A secret field is named and never shown; the login name and a text
- * custom field show their value, which the vault does not hold as secret.
+ * custom field show their value, unless the metadata tools would withhold it
+ * (MCP-18) or it is a URL with a login in it.
  */
+import { hasLogin } from '../../vault/addresses.ts';
+import { isRedactedField } from '../../vault/secret-fields.ts';
+
 import type { FieldPicker } from './descriptors.ts';
 import type { CustomFieldSummary, ItemSummary, LoginSummary } from '../../vault/client.ts';
 
@@ -46,13 +50,18 @@ const TYPE_FIELDS: Readonly<Partial<Record<ItemSummary['type'], readonly ItemFie
 };
 
 /**
-A text field shows its value; a hidden one is sealed; a check box or a link is not a credential.
+A text field shows its value unless it looks secret, when it is sealed as a hidden one is; a check
+box or a link is not a credential.
 */
 function customField(field: CustomFieldSummary): readonly ItemField[] {
   const selector = `custom.${field.name}`;
   switch (field.kind) {
     case 'text': {
-      return [{ selector, label: field.name, isSecret: false, value: field.value ?? '' }];
+      const value = field.value ?? '';
+      const isSecret = isRedactedField(field) || hasLogin(value);
+      return [
+        isSecret ? secret(selector, field.name) : { selector, label: field.name, isSecret, value },
+      ];
     }
     case 'hidden': {
       return [secret(selector, field.name)];

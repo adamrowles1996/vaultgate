@@ -121,14 +121,27 @@ describe('relay item routes', () => {
     });
   });
 
-  it('RELAY-6 reports several matches as bw serve does when no single name is exact', async () => {
+  it.each([
+    ['part of one name', 'Reporting'],
+    ['part of several names', 'Mail'],
+    ['a username', 'report_reader'],
+    ['an address', 'postgres://db.internal:5432/reporting'],
+  ])('RELAY-6 answers no item for %s, even a lone match', async (_what, term) => {
     const harness = relayHarness();
-    for (const term of ['Mail', 'twin']) {
-      const response = await relayGet(harness, `/object/password/${term}`);
-      expect(response.status).toBe(400);
-      const { message } = (await json(response)) as { message: string };
-      expect(message).toMatch(/^More than one result was found\./);
+    for (const route of ['object/password', 'object/item', 'metadata/object/item']) {
+      const response = await relayGet(harness, `/${route}/${encodeURIComponent(term)}`);
+      expect(response.status).toBe(404);
+      expect(await json(response)).toStrictEqual({ success: false, message: 'Not found.' });
+      expect(harness.audit.events.at(-1)).toMatchObject({
+        outcome: 'failure',
+        itemId: undefined,
+        details: { node: 'sandbox-1.example.ts.net', reason: 'other_name', term },
+      });
     }
+  });
+
+  it('RELAY-6 reports several items of one name as bw serve does', async () => {
+    const harness = relayHarness();
     const twin = await relayGet(harness, '/object/item/twin');
     const { message } = (await json(twin)) as { message: string };
     expect(message.split('\n').slice(1)).toStrictEqual([RELAY_ID.twin, RELAY_ID.twinCopy]);

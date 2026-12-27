@@ -47,7 +47,8 @@ export const toolGetSecret: Tool = defineTool({
     'returns secret material; every call is audited with the item id and field name. `field` is ' +
     'one of: "password", "totp" (the current code and its remaining seconds, never the seed), ' +
     '"notes" (secure note body or login notes), "card.number", "card.code", ' +
-    '"identity.<field>" (for example "identity.ssn"), "sshKey.privateKey", or ' +
+    '"identity.<field>" (for example "identity.ssn"), "sshKey.privateKey", ' +
+    '"login.uri.<n>" (the nth login address, whole, when redacted_uris names it), or ' +
     '"custom.<name>" for a custom field named in get_item (hidden, or a text field whose value ' +
     'get_item withheld). Use search_items or get_item ' +
     'first to find the item id and which fields are present.',

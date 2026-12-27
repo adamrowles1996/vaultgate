@@ -71,11 +71,21 @@ class Flights:
 class Runner:
     """Build variants in child processes, at most `concurrency` at once."""
 
-    def __init__(self, model_dir: str, concurrency: int, target: Callable[..., None]) -> None:
-        """`target` is the child's entry point (`vaultgate_code.child.main`)."""
+    def __init__(
+        self,
+        model_dir: str,
+        concurrency: int,
+        target: Callable[..., None],
+        make_room: Callable[[], None] = lambda: None,
+    ) -> None:
+        """`target` is the child's entry point (`vaultgate_code.child.main`).
+
+        `make_room` runs once a build has its slot, before its child starts.
+        """
         self._model_dir = model_dir
         self._slots = threading.BoundedSemaphore(concurrency)
         self._target = target
+        self._make_room = make_room
         self._context = multiprocessing.get_context("spawn")
         self._lock = threading.Lock()
         self._children: set[multiprocessing.process.BaseProcess] = set()
@@ -97,6 +107,7 @@ class Runner:
         with self._slots:
             if cancel.is_set():
                 raise Abandoned
+            self._make_room()
             receiver, sender = self._context.Pipe(duplex=False)
             child = self._context.Process(
                 target=self._target,

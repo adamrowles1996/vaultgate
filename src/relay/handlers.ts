@@ -170,7 +170,7 @@ async function lookUp(
   if (resolution.kind === 'one') {
     return resolution.item;
   }
-  const reason = resolution.kind === 'none' ? 'not_found' : 'ambiguous';
+  const reason = resolution.kind === 'none' ? resolution.reason : 'ambiguous';
   record(dependencies, caller, action, { outcome: 'failure', details: { reason, term } });
   return resolution.kind === 'none' ? NOT_FOUND : ambiguous(resolution.ids);
 }

@@ -13,12 +13,17 @@ const MAX_BYTES = 1024 * 1024;
 const MAX_REGISTRATIONS = 1000;
 const UUID = z.uuid();
 
-// RELAY-21: these scopes would bypass the relay's per-item filter. They
-// cannot be issued until the MCP vault interface supports per-item grants.
-const registrationSchema = z.strictObject({
+const identity = {
   nodeId: z.string().min(1).max(128),
   sessionId: z.string().min(1).max(256),
   expiresAt: z.number().int().positive(),
+};
+
+// RELAY-21: these scopes would bypass the relay's per-item filter. A scoped
+// registration cannot carry them: the MCP vault interface has no per-item grants.
+const scopedRegistrationSchema = z.strictObject({
+  ...identity,
+  access: z.literal('scoped').optional(),
   collections: z.array(UUID).max(100),
   items: z.array(UUID).max(500),
   mcpScopes: z
@@ -28,6 +33,15 @@ const registrationSchema = z.strictObject({
       scopes.every((scope) => !['vault:read', 'vault:reveal', 'vault:write'].includes(scope)),
     ),
 });
+
+// RELAY-22: the operator's whole access for an authenticated node. No item,
+// collection or scope list may ride along, so none can be mistaken for a limit.
+const fullRegistrationSchema = z.strictObject({
+  ...identity,
+  access: z.literal('full'),
+});
+
+const registrationSchema = z.union([fullRegistrationSchema, scopedRegistrationSchema]);
 
 const manifestSchema = z
   .strictObject({

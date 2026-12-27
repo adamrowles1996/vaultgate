@@ -33,6 +33,10 @@ export interface PrepareRequest {
   readonly ref: string | undefined;
   readonly content: readonly ContentType[];
   /**
+  False for `code_read`, which reads the snapshot's files and searches nothing.
+  */
+  readonly requiresIndex: boolean;
+  /**
   When the call stops waiting for a build (ms since the epoch).
   */
   readonly deadline: number;
@@ -91,12 +95,16 @@ function failedBuild(label: string, reason: string): ActionError {
  * configured ref makes the policy's whole `content` beside the call's own
  * selection, as a save does, so the next call without a `content` finds its
  * index built rather than building it on demand; a ref the call named makes
- * the call's selection only.
+ * the call's selection only, and no index at all for a read. A search of
+ * that snapshot later builds the one it needs.
  */
 function variantsFor(
   request: PrepareRequest,
   isConfigured: boolean,
 ): readonly (readonly ContentType[])[] {
+  if (!isConfigured && !request.requiresIndex) {
+    return [];
+  }
   const whole = normaliseContent(documentsOf(request.context).policy.content);
   const isWhole = whole.join('+') === request.content.join('+');
   return isConfigured && !isWhole ? [request.content, whole] : [request.content];

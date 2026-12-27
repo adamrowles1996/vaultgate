@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { SCOPES } from '../scopes/registry.ts';
-import { initializeRequest, mcpHeaders, postJsonRpc, request } from '../test-support/mcp-client.ts';
+import {
+  callTool,
+  initializeRequest,
+  type JsonRpcRequest,
+  mcpHeaders,
+  postJsonRpc,
+  request,
+} from '../test-support/mcp-client.ts';
 import { createTestApp, TEST_METADATA_URL, testConfig } from '../test-support/test-app.ts';
 
 import { invalidTokenChallenge, missingTokenChallenge } from './challenges.ts';
@@ -119,13 +126,6 @@ describe('POST /mcp transport guards', () => {
     expect(response.headers.get('access-control-allow-methods')).toBe('POST,GET,DELETE,OPTIONS');
   });
 
-  it('passes a body that is not JSON through to the SDK, which answers 400', async () => {
-    const { app, verifier } = createTestApp();
-    const token = verifier.issue({ scopes: ALL });
-    const response = await postJsonRpc(app, '{not json', { token });
-    expect(response.status).toBe(400);
-  });
-
   it('reports SDK-rejected exchanges through the logger without failing the request', async () => {
     const { app, verifier, logged } = createTestApp();
     const token = verifier.issue({ scopes: ALL });
@@ -139,5 +139,82 @@ describe('POST /mcp transport guards', () => {
     });
     expect(response.status).toBe(400);
     expect(logged()).toContain('mcp handler error');
+  });
+});
+
+describe('POST /mcp message framing', () => {
+  const list = (): JsonRpcRequest => request('tools/call', { name: 'list_folders', arguments: {} });
+  const edit = (): JsonRpcRequest =>
+    request('tools/call', {
+      name: 'update_item',
+      arguments: { item_id: 'item-login', password: 'made-up-value' },
+    });
+
+  it.each([
+    ['an empty array', []],
+    ['one message', [list()]],
+    ['one item update', [edit()]],
+    ['many messages', Array.from({ length: 270 }, list)],
+    ['mixed messages', [initializeRequest(), request('tools/list'), list(), edit()]],
+    ['a nested array', [[list()]]],
+  ])('MCP-22 answers 400 to an array body: %s', async (_name, body) => {
+    const { app, verifier, audit, logged } = createTestApp();
+    const token = verifier.issue({ scopes: ['vault:read', 'vault:write'] });
+    const response = await postJsonRpc(app, body, { token });
+    expect(response.status).toBe(400);
+    expect(response.message).toStrictEqual({
+      jsonrpc: '2.0',
+      error: { code: -32_600, message: 'Invalid Request: send one JSON-RPC message per request' },
+      id: null,
+    });
+    expect(audit.events).toStrictEqual([]);
+    expect(logged()).toContain('mcp request body refused');
+    expect(logged()).not.toContain('made-up-value');
+  });
+
+  it.each([
+    ['text that is not JSON', '{not json'],
+    [
+      'a message behind repeated byte-order marks',
+      `${String.fromCodePoint(0xfe_ff).repeat(3)}${JSON.stringify(list())}`,
+    ],
+    ['two messages on two lines', `${JSON.stringify(list())}\n${JSON.stringify(list())}`],
+  ])('MCP-22 answers 400 to a body that is not one JSON value: %s', async (_name, body) => {
+    const { app, verifier, audit } = createTestApp();
+    const token = verifier.issue({ scopes: ['vault:read', 'vault:write'] });
+    const response = await postJsonRpc(app, body, { token });
+    expect(response.status).toBe(400);
+    expect(response.message).toStrictEqual({
+      jsonrpc: '2.0',
+      error: { code: -32_700, message: 'Parse error: Invalid JSON' },
+      id: null,
+    });
+    expect(audit.events).toStrictEqual([]);
+  });
+
+  it('MCP-22 leaves an empty body to the SDK, which answers 400', async () => {
+    const { app, verifier } = createTestApp();
+    const token = verifier.issue({ scopes: ALL });
+    const response = await postJsonRpc(app, '', { token });
+    expect(response.status).toBe(400);
+  });
+
+  it('MCP-22 checks the bearer first and serves the same messages sent one at a time', async () => {
+    const { app, verifier } = createTestApp();
+    const anonymous = await postJsonRpc(app, [list()]);
+    expect(anonymous.status).toBe(401);
+    const token = verifier.issue({ scopes: ALL });
+    for (const message of [initializeRequest(), request('tools/list'), list(), edit()]) {
+      const response = await postJsonRpc(app, message, { token });
+      expect(response.status).toBe(200);
+    }
+  });
+
+  it('MCP-5 does not count a refused body as a tool call', async () => {
+    const { app, verifier } = createTestApp();
+    const token = verifier.issue({ scopes: ALL });
+    await postJsonRpc(app, Array.from({ length: 270 }, list), { token });
+    const outcome = await callTool(app, 'list_folders', {}, { token });
+    expect(outcome.status).toBe(200);
   });
 });

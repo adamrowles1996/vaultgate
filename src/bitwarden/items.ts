@@ -57,10 +57,17 @@ export function itemTypeOf(raw: RawItem): ItemType {
   return ITEM_TYPE_NAMES[raw.type];
 }
 
+/**
+The addresses a login holds, in its order: `login.uri.<n>` counts them as the summary lists them.
+*/
+function addressesOf(login: NonNullable<RawItem['login']>): readonly string[] {
+  return (login.uris ?? []).map((entry) => entry.uri).filter((uri) => isPresent(uri));
+}
+
 function summariseLogin(login: NonNullable<RawItem['login']>): LoginSummary {
   return {
     username: login.username ?? null,
-    uris: (login.uris ?? []).map((entry) => entry.uri).filter((uri) => isPresent(uri)),
+    uris: addressesOf(login),
     hasPassword: isPresent(login.password),
     hasTotp: isPresent(login.totp),
   };
@@ -212,8 +219,8 @@ function customField(raw: RawItem, name: string): string | undefined {
 }
 
 /**
- * Reads a secret held on the item body itself (card, identity, SSH key and
- * custom fields). Login password, TOTP and notes have dedicated endpoints and
+ * Reads a secret held on the item body itself (card, identity, SSH key,
+ * login addresses and custom fields). Login password, TOTP and notes have dedicated endpoints and
  * are not read here. `undefined` means the field is absent or empty.
  */
 export function secretFromItem(raw: RawItem, field: SecretField): string | undefined {
@@ -229,6 +236,9 @@ export function secretFromItem(raw: RawItem, field: SecretField): string | undef
     }
     case 'customField': {
       return customField(raw, field.name);
+    }
+    case 'uri': {
+      return raw.login ? addressesOf(raw.login)[field.position - 1] : undefined;
     }
     default: {
       return undefined;

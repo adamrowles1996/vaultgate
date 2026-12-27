@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from vaultgate_code import PROTOCOL_VERSION, child, engine, rules, validate
+from vaultgate_code import PROTOCOL_VERSION, child, engine, headroom, rules, validate
 from vaultgate_code.builder import Flights, Runner
 from vaultgate_code.config import Config
 from vaultgate_code.errors import ApiError
@@ -53,15 +53,18 @@ class Service:
         grammars: Bundle,
         clock: Callable[[], int] = now_ms,
         trim: Callable[[], None] | None = None,
+        free_bytes: Callable[[], int | None] = headroom.free_bytes,
     ) -> None:
         """Wire the store, the loaded-index cache and the build runner.
 
-        `manifest` is the verified model's and `grammars` the verified grammars directory's.
+        `manifest` is the verified model's and `grammars` the verified grammars directory's;
+        `free_bytes` says how much memory is left under the deployment's limit, if it has one.
         """
         self.config = config
         self.manifest = manifest
         self.grammars = grammars
         self.clock = clock
+        self.free_bytes = free_bytes
         self.versions = {
             **engine.VERSIONS,
             "model": manifest.model,
@@ -76,7 +79,9 @@ class Service:
             self.loaded.drop_key,
             clock,
         )
-        self.runner = Runner(str(config.model), config.build_concurrency, child.main)
+        self.runner = Runner(
+            str(config.model), config.build_concurrency, child.main, self.loaded.release
+        )
         self.flights = Flights()
         self._lock = threading.Lock()
         self._building: dict[str, _Building] = {}

@@ -140,6 +140,44 @@ fi
 expect_contains "the refusal points at the image" \
   "$( (CODE_PYTHON=python9.99 ensure_code_python) 2>&1 || true)" "install-docker-compose.md"
 
+# The system's Python is enough: no apt package, and pip only from its pinned wheel.
+cat >"$work/python-plain" <<'END'
+#!/usr/bin/env bash
+case "$*" in
+  "-c import venv") exit 0 ;;
+  --version) echo "Python 3.12.3" ;;
+  *) exit 1 ;;
+esac
+END
+chmod +x "$work/python-plain"
+plain=$(CODE_PYTHON="$work/python-plain" ensure_code_python)
+expect_contains "a Python with the venv module is used as it is" "$plain" "Python 3.12.3"
+case "$plain" in
+  *apt-get*) fail "the sidecar installs no Python package from apt" ;;
+  *) pass "the sidecar installs no Python package from apt" ;;
+esac
+if (CODE_PYTHON=/bin/false ensure_code_python >/dev/null 2>&1); then
+  fail "a Python without the venv module is refused"
+else
+  pass "a Python without the venv module is refused"
+fi
+WORK="$work/pip"
+mkdir -p "$WORK"
+# curl's stub here writes the file named after -o.
+fetch_stub_pip() (
+  curl() {
+    while [ "$1" != -o ]; do shift; done
+    printf 'wheel' >"$2"
+  }
+  fetch_code_pip
+  echo "CODE_PIP=${CODE_PIP}"
+)
+expect_contains "a pip wheel with another digest is refused" \
+  "$(fetch_stub_pip 2>&1 || true)" "does not match its pinned SHA-256"
+CODE_PIP_SHA256=$(printf 'wheel' | sha256sum | cut -d' ' -f1)
+expect_contains "a pip wheel with the pinned digest runs from the scratch directory" \
+  "$(fetch_stub_pip)" "CODE_PIP=${WORK}/pip-${CODE_PIP_VERSION}-py3-none-any.whl/pip"
+
 # A release older than the sidecar: refused with the flag, left alone without it.
 RELEASE_DIR="$work/old-release"
 mkdir -p "$RELEASE_DIR/deploy/lib"
