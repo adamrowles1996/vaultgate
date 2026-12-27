@@ -9,7 +9,7 @@ import {
   relayStatus,
 } from '../test-support/relay-fixtures.ts';
 
-import { RATE_LIMIT_PER_MINUTE } from './app.ts';
+import { RATE_LIMIT_PER_MINUTE } from './admission.ts';
 
 import type { WhoIs } from './whois.ts';
 

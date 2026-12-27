@@ -4,7 +4,9 @@
  * credential's value in process. Composition builds it only when a listen
  * address is configured (RELAY-1) and serves it on its own listener.
  */
+import { DAY_MS, fileCallerTokens } from '../auth/relay-caller-tokens.ts';
 import { fileRegistrations } from '../auth/relay-registration.ts';
+import { DEFAULT_CALLER_TOKEN_TTL_DAYS } from '../config/relay.ts';
 import { createLocalHttp, type LocalRequestFunction } from '../net/local-http.ts';
 
 import { createRelayApp, type RelayApp } from './app.ts';
@@ -39,6 +41,10 @@ export interface RelayOptions {
   */
   readonly request?: LocalRequestFunction;
   /**
+  RELAY-31: whether the audit trail records a caller token as issued.
+  */
+  readonly wasCallerTokenIssued?: () => boolean;
+  /**
   RELAY-14: mints `/mcp` access tokens; the composition layer passes it only when a client is configured.
   */
   readonly issueMcpToken?: IssueMcpToken | undefined;
@@ -50,6 +56,20 @@ export function createRelay(options: RelayOptions): RelayApp {
     registrations: fileRegistrations(
       options.config.registrationMode ?? 'enforce',
       options.config.registrationsFile,
+    ),
+    // RELAY-32: caller tokens are off unless the operator turns them on.
+    callerTokens: fileCallerTokens(
+      options.config.callerTokenMode ?? 'off',
+      options.config.callerTokenFiles,
+      {
+        ttlMs: (options.config.callerTokenTtlDays ?? DEFAULT_CALLER_TOKEN_TTL_DAYS) * DAY_MS,
+        onDoubt: (error) => {
+          options.logger.warn({ err: error }, 'relay caller token store could not be checked');
+        },
+        ...(options.wasCallerTokenIssued !== undefined && {
+          wasIssued: options.wasCallerTokenIssued,
+        }),
+      },
     ),
     listen: options.listen,
     tags: options.config.tags,

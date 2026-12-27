@@ -1,8 +1,15 @@
+import { join } from 'node:path';
+
 import { fail, ok, type Result } from '../result.ts';
 
 import { type ActionsConfig, actionsWarnings } from './actions.ts';
 import { type Environment, withoutEmptyValues } from './environment.ts';
-import { type RelayConfig, relayWarnings } from './relay.ts';
+import {
+  CALLER_TOKENS_FILE_NAME,
+  CALLER_TOKENS_MARKER_NAME,
+  type RelayConfig,
+  relayWarnings,
+} from './relay.ts';
 import { environmentSchema, type LogLevel, type ParsedEnvironment } from './schema.ts';
 import {
   readSecretFileFromDisk,
@@ -88,6 +95,29 @@ export class ConfigError extends Error {
   }
 }
 
+function toRelayConfig(data: ParsedEnvironment): RelayConfig {
+  return {
+    registrationMode: data.VAULTGATE_RELAY_REGISTRATION_MODE,
+    registrationsFile: data.VAULTGATE_RELAY_REGISTRATIONS_FILE,
+    callerTokenMode: data.VAULTGATE_RELAY_CALLER_TOKEN_MODE,
+    // RELAY-30, RELAY-31: the store may live elsewhere; its marker stays in the data directory.
+    callerTokenFiles: {
+      store:
+        data.VAULTGATE_RELAY_CALLER_TOKENS_FILE ??
+        join(data.VAULTGATE_DATA_DIR, CALLER_TOKENS_FILE_NAME),
+      marker: join(data.VAULTGATE_DATA_DIR, CALLER_TOKENS_MARKER_NAME),
+    },
+    callerTokenTtlDays: data.VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS,
+    listen: data.VAULTGATE_RELAY_LISTEN,
+    tags: data.VAULTGATE_RELAY_TAGS,
+    collections: data.VAULTGATE_RELAY_COLLECTIONS,
+    items: data.VAULTGATE_RELAY_ITEMS,
+    allItems: data.VAULTGATE_RELAY_ALL_ITEMS,
+    tailscaleSocket: data.VAULTGATE_RELAY_TAILSCALE_SOCKET,
+    mcpClient: data.VAULTGATE_RELAY_MCP_CLIENT,
+  };
+}
+
 function toConfig(data: ParsedEnvironment): Config {
   return {
     publicUrl: data.VAULTGATE_PUBLIC_URL,
@@ -126,17 +156,7 @@ function toConfig(data: ParsedEnvironment): Config {
       codeUrl: data.VAULTGATE_ACTIONS_CODE_URL,
       allowAnyCommand: data.VAULTGATE_ACTIONS_ALLOW_ANY_COMMAND,
     },
-    relay: {
-      registrationMode: data.VAULTGATE_RELAY_REGISTRATION_MODE,
-      registrationsFile: data.VAULTGATE_RELAY_REGISTRATIONS_FILE,
-      listen: data.VAULTGATE_RELAY_LISTEN,
-      tags: data.VAULTGATE_RELAY_TAGS,
-      collections: data.VAULTGATE_RELAY_COLLECTIONS,
-      items: data.VAULTGATE_RELAY_ITEMS,
-      allItems: data.VAULTGATE_RELAY_ALL_ITEMS,
-      tailscaleSocket: data.VAULTGATE_RELAY_TAILSCALE_SOCKET,
-      mcpClient: data.VAULTGATE_RELAY_MCP_CLIENT,
-    },
+    relay: toRelayConfig(data),
     secrets: {
       secretKey: data.VAULTGATE_SECRET_KEY,
       masterPassword: data.VAULTGATE_BW_PASSWORD,

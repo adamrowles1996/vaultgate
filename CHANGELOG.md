@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- RELAY-30 to RELAY-32: optional per-node caller tokens for the credential relay, so an agent
+  keeps the relay while another local user on the same node (a test runner executing untrusted
+  code) is kept out. `POST /caller-token` hands a node's first asker one `vg_rc_` token, bound to
+  the node's StableID and stored only as a SHA-256 in a 0600 file written by atomic rename;
+  later asks are `409`. With `VAULTGATE_RELAY_CALLER_TOKEN_MODE=enforce`, a bound node's requests
+  without a matching `X-Vaultgate-Caller-Token` header are refused `403` before any route or the
+  vault, `/mcp/token` included; `log-only` records `relay.caller_token_would_deny` instead. Nodes
+  that never minted are admitted in every mode. A store that goes missing after its first mint is
+  refused as unreadable, not taken for a first start, even when only the database was restored; the
+  backup guide lists the two new files. New settings `VAULTGATE_RELAY_CALLER_TOKEN_MODE`
+  (default `off`: admission unchanged, store never read), `VAULTGATE_RELAY_CALLER_TOKENS_FILE`
+  (default `<VAULTGATE_DATA_DIR>/relay-caller-tokens.json`) and
+  `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` (default 30), and the operator command
+  `vaultgate relay reset-caller-token <StableID>`. No database migration: rolling back is the mode
+  set to `off`. ADR 0009 amended (2026-12-16); threat model T60.
+- The repository's gitleaks rule and the metadata tools' token list (MCP-18) also recognise
+  `vg_rc_` caller tokens.
+
 ### Fixed
 
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The

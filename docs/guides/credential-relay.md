@@ -137,6 +137,123 @@ This extends what the relay already trusts its nodes with: a node that can read 
 now also act as that client. Choose the client, and its grants, with that in mind; a dedicated
 client with only the grants your sandboxes need is the narrowest choice.
 
+## Caller tokens: keeping other local users out
+
+The relay knows nodes, not processes. When a sandbox runs your agent as one Unix user and
+untrusted code (a pull request's test runner and every package it installs) as another, both
+reach the relay as the same node. A caller token keeps the second out without narrowing the
+first (spec 15.7a, RELAY-30 to RELAY-32).
+
+```sh
+VAULTGATE_RELAY_CALLER_TOKEN_MODE=off            # off | log-only | enforce
+#VAULTGATE_RELAY_CALLER_TOKENS_FILE=/var/lib/vaultgate/relay-caller-tokens.json
+#VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS=30
+```
+
+On the node, the agent asks for the token **before any untrusted code runs**, keeps it in a file
+only its own user can read (mode 0600), and sends it on every request:
+
+```sh
+curl -s -X POST http://<address>:<port>/caller-token
+# {"success":true,"data":{"object":"caller_token","token":"vg_rc_…","nodeId":"n…"}}
+curl -s -H "X-Vaultgate-Caller-Token: vg_rc_…" http://<address>:<port>/status
+```
+
+The token is answered once. A second ask from the same node, whoever makes it, is `409`
+`Caller token already issued.`: an agent that sees `409` at start-up has lost the race to
+something else on its node and should stop, not carry on without the token. Once a node has a
+token, `enforce` refuses every request from it that lacks the token, `/mcp/token` included; a node
+that never asked is served as before. The store holds only hashes, is written by atomic rename
+and needs no database migration.
+
+Roll out in steps, each one reversible by setting the mode back to `off` and restarting:
+
+1. Deploy with the mode `off` (the default): nothing changes.
+2. Set `log-only` and restart. `POST /caller-token` now exists; requests that `enforce` would
+   refuse are audited as `relay.caller_token_would_deny` and logged as
+   `relay caller token alert`, and still answered.
+3. Update the clients to mint at start-up and send the header. Wait until
+   `relay.caller_token_would_deny` stops appearing for the agents' own traffic.
+4. Set `enforce` and restart. Watch `relay.denied` with reasons `caller_token_missing`,
+   `caller_token_invalid` and `caller_token_store_unavailable`.
+
+A fleet host whose StableID outlives a token (a long-lived machine, or one whose agent lost its
+copy) is reset by the operator, under the same configuration as the server and as the service's
+own user, so the rewritten store stays readable by the service:
+
+```sh
+node dist/cli.js relay reset-caller-token <StableID>
+```
+
+The next mint for that node then succeeds. Bindings older than
+`VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` lapse on their own. What a caller token cannot do: code
+running as the agent's own user can read its copy, root on the node defeats it, and whatever runs
+before the agent's mint wins it (threat model T60).
+
+If a mint keeps answering `503` and the reset command keeps failing, a process that stopped halfway
+may have left `<store>.lock` behind: check that nothing is using it, then remove that directory.
+Nodes that already hold a token are not affected.
+
+### A first start, or a lost store
+
+The first mint also leaves an empty file, `relay-caller-tokens.created`, in the data directory. It
+is how the relay tells a store that never existed from one that has gone missing. When vaultgate
+starts with the mode `log-only` or `enforce`, it puts that file back if the store is there, or if
+the audit trail records a caller token as issued. A database restored without the store is
+therefore not taken for a first start.
+
+To see which you have, look for both files. If you set `VAULTGATE_RELAY_CALLER_TOKENS_FILE`, look
+for the store there instead; `relay-caller-tokens.created` is always in the data directory.
+
+```sh
+sudo ls -l /var/lib/vaultgate/relay-caller-tokens.json /var/lib/vaultgate/relay-caller-tokens.created
+```
+
+| Store   | `.created` | What it means                                           | What `enforce` does                                                                                     |
+| ------- | ---------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| missing | missing    | A first start: no token is on record                    | Serves every node; each is audited once as `relay.caller_token_unbound`                                 |
+| present | present    | Normal running                                          | Refuses a node that has a token and does not send it                                                    |
+| present | missing    | A store put back by hand; restart to get the other file | The same as normal running                                                                              |
+| missing | present    | A lost store                                            | Refuses every node that has a StableID, with `relay.denied` and reason `caller_token_store_unavailable` |
+
+If the directory of either file is missing, that is a lost store too, even with neither file there:
+`enforce` refuses every node that has a StableID until the directory is back or the setting is
+corrected.
+
+If vaultgate cannot check for the files or read the audit trail when it starts, it logs `relay caller
+token store could not be checked` and treats a missing store as lost until it is restarted. So does
+a running vaultgate whose files are both deleted: it refuses, although neither file is there.
+
+A store is lost when it was deleted, when its volume is not mounted, when only the database was
+restored, or when `VAULTGATE_RELAY_CALLER_TOKENS_FILE` was changed without moving the file. A
+process that stopped during the very first mint looks the same, with `<store>.lock` left behind.
+
+Put the store back from a backup, mount its volume or correct the setting: the relay reads the
+store again on the next request, and only a changed setting needs a restart. If there is nothing to
+put back, start again with an empty store, as the service's own user, after removing any abandoned
+`<store>.lock` as above:
+
+```sh
+sudo -u vaultgate sh -c 'umask 077; printf "%s" "{\"version\":1,\"tokens\":[]}" \
+  > /var/lib/vaultgate/relay-caller-tokens.json'
+```
+
+In Docker, from the host, with the volume's name as `docker volume ls` shows it (Compose puts the
+project's name in front, such as `vaultgate_vaultgate-data`):
+
+```sh
+docker run --rm -u 10001 -v <volume>:/data alpine \
+  sh -c 'umask 077; printf "%s" "{\"version\":1,\"tokens\":[]}" > /data/relay-caller-tokens.json'
+```
+
+Every node is then served without a token until it mints, and whatever asks first on a node wins,
+so do it only when no untrusted code is running on your nodes, and have each agent mint at once.
+Removing `relay-caller-tokens.created` instead is not enough: the next start puts it back.
+
+One case cannot be told from a first start: vaultgate starts with both files gone and an audit
+trail that has no record of a token, because the database is gone too, was backed up before the
+first token was issued, no longer keeps events that old, or could not be written at the time. [Back the store up with the database](backup-and-restore.md).
+
 ## Operating it
 
 - **Remove an item from the scope** by taking it out of the collection. The relay sees the

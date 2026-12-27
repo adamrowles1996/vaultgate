@@ -6,9 +6,9 @@ useDefault = true
 # vaultgate's own credentials are prefixed so that leak scanners can find them.
 [[rules]]
 id = "vaultgate-credential"
-description = "vaultgate access token, refresh token, authorization code or dynamic client id"
-regex = '''\bvg_(at|rt|ac|c)_[A-Za-z0-9_-]{43}\b'''
-keywords = ["vg_at_", "vg_rt_", "vg_ac_", "vg_c_"]
+description = "vaultgate access token, refresh token, authorization code, dynamic client id or relay caller token"
+regex = '''\bvg_(at|rt|ac|c|rc)_[A-Za-z0-9_-]{43}\b'''
+keywords = ["vg_at_", "vg_rt_", "vg_ac_", "vg_c_", "vg_rc_"]
 
 [[allowlists]]
 description = "Generated lockfile"

@@ -44,8 +44,8 @@ const TOKEN_PATTERNS: readonly RegExp[] = [
   /(?<![\w-])pypi-[\w-]{50}/,
   /(?<![\w-])hf_[A-Za-z\d]{34}/,
   /(?<![\w-])dckr_pat_[\w-]{27}/,
-  // vaultgate's own authorization codes, access tokens and refresh tokens.
-  /(?<![\w-])vg_(?:ac|at|rt)_[\w-]{43}/,
+  // vaultgate's own authorization codes, access tokens, relay caller tokens and refresh tokens.
+  /(?<![\w-])vg_(?:ac|at|rc|rt)_[\w-]{43}/,
 ];
 
 /**

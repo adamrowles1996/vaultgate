@@ -1,6 +1,7 @@
 # Backup and restore
 
-vaultgate's state is one SQLite file plus one key. Specification:
+vaultgate's state is one SQLite file plus one key and, where the credential relay's caller tokens
+are on, two small files. Specification:
 [07 § 7.4 Backup and restore](../spec/07-storage.md).
 
 ## What to back up
@@ -9,6 +10,16 @@ vaultgate's state is one SQLite file plus one key. Specification:
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `vaultgate.sqlite`     | `VAULTGATE_DATA_DIR`: `/data` in the container, `/var/lib/vaultgate` on Linux, the `vaultgate-data` share on Azure | The operator account, the enrolled authenticator, recovery codes, OAuth clients, consents, tokens and the audit trail. |
 | `VAULTGATE_SECRET_KEY` | `secrets/vaultgate_secret_key` (Compose), `/etc/vaultgate/vaultgate.env` (Linux), Key Vault `secret-key` (Azure)   | Encrypts the stored TOTP secret and the vault connection, and keys session binding. Without it neither can be read.    |
+
+Where [caller tokens](credential-relay.md#caller-tokens-keeping-other-local-users-out) are on, back
+up these two as well:
+
+| Item                          | Where                                                         | Why                                                                       |
+| ----------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `relay-caller-tokens.json`    | `VAULTGATE_DATA_DIR`, or `VAULTGATE_RELAY_CALLER_TOKENS_FILE` | Which nodes hold a caller token. Without it `enforce` refuses every node. |
+| `relay-caller-tokens.created` | `VAULTGATE_DATA_DIR`                                          | An empty file that says the store above has existed.                      |
+
+Each is replaced whole or never changes, so a plain copy is safe while vaultgate runs.
 
 Back them up together and keep the key outside the backup of the database if you can, since the
 two together are what an attacker would need to impersonate the operator and, once the vault
@@ -36,11 +47,12 @@ safe. Either use SQLite's online backup while running, or copy the file while st
 ### Docker Compose
 
 The image has no `sqlite3` binary, so stop the service for the copy (a few seconds; agents get
-`vault_unavailable` meanwhile):
+`vault_unavailable` meanwhile). `<volume>` is the data volume's name as `docker volume ls` shows it;
+Compose puts the project's name in front, such as `vaultgate_vaultgate-data`:
 
 ```bash
 docker compose stop vaultgate
-docker run --rm -v vaultgate-data:/data -v "$PWD/backups:/backups" alpine \
+docker run --rm -v <volume>:/data -v "$PWD/backups:/backups" alpine \
   sh -c 'cp /data/vaultgate.sqlite* /backups/'
 docker compose start vaultgate
 cp secrets/vaultgate_secret_key backups/
@@ -48,6 +60,13 @@ cp secrets/vaultgate_secret_key backups/
 
 Copying `vaultgate.sqlite*` picks up the `-wal` and `-shm` files if they exist; after a clean
 stop they normally do not.
+
+Where caller tokens are on, copy their two files as well:
+
+```bash
+docker run --rm -v <volume>:/data -v "$PWD/backups:/backups" alpine \
+  sh -c 'cp -p /data/relay-caller-tokens.json /data/relay-caller-tokens.created /backups/'
+```
 
 ### Debian or Ubuntu
 
@@ -57,6 +76,13 @@ stop they normally do not.
 sudo sqlite3 /var/lib/vaultgate/vaultgate.sqlite ".backup '/root/vaultgate-backup.sqlite'"
 sudo grep VAULTGATE_SECRET_KEY /etc/vaultgate/vaultgate.env > /root/vaultgate-secret-key.env
 sudo chmod 0600 /root/vaultgate-backup.sqlite /root/vaultgate-secret-key.env
+```
+
+Where caller tokens are on, copy their two files as well:
+
+```bash
+sudo cp -p /var/lib/vaultgate/relay-caller-tokens.json \
+  /var/lib/vaultgate/relay-caller-tokens.created /root/
 ```
 
 ### Azure Container Apps
@@ -69,7 +95,8 @@ az storage share snapshot --account-name <storage account> --name vaultgate-data
 az keyvault secret show --vault-name <key vault> --name secret-key --query value -o tsv
 ```
 
-A share snapshot taken while the app is running is crash-consistent, which SQLite in rollback
+The snapshot holds the caller token files too, unless `VAULTGATE_RELAY_CALLER_TOKENS_FILE` puts the
+store elsewhere. One taken while the app is running is crash-consistent, which SQLite in rollback
 journal mode (what `VAULTGATE_SQLITE_NETWORK_FS=true` selects) recovers from; for a clean copy,
 scale the app to zero first and back to one afterwards.
 
@@ -80,7 +107,22 @@ scale the app to zero first and back to one afterwards.
    and `vaultgate.sqlite-shm` next to it, and make it readable and writable by the service user
    only (uid 10001 in the container, `vaultgate` on Linux; mode `0600`).
 3. Set `VAULTGATE_SECRET_KEY` to the value that was in use when the backup was taken.
-4. Start vaultgate. Migrations newer than the backup are applied automatically; a backup written
+4. Where caller tokens are on, put `relay-caller-tokens.json` and `relay-caller-tokens.created` back
+   in the same way. If you do not have the store, create an empty `relay-caller-tokens.created`
+   before you start, so that the relay refuses nodes instead of taking this for a first start; then
+   follow [A first start, or a lost store](credential-relay.md#a-first-start-or-a-lost-store). A
+   node that minted after the backup was taken has no token on record, or another one: mint again,
+   resetting its binding first if the relay answers `409`.
+
+   ```bash
+   # Linux
+   sudo -u vaultgate sh -c 'umask 077; : > /var/lib/vaultgate/relay-caller-tokens.created'
+   # Docker
+   docker run --rm -u 10001 -v <volume>:/data alpine \
+     sh -c 'umask 077; : > /data/relay-caller-tokens.created'
+   ```
+
+5. Start vaultgate. Migrations newer than the backup are applied automatically; a backup written
    by a newer major version than the software you start is refused (see [Upgrading](upgrading.md)).
 
 Everything in the database restores as it was: the operator signs in with the same password and
