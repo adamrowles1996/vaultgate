@@ -51,9 +51,9 @@ function resetCallerTokenCommand(): void {
     process.exitCode = 1;
     return;
   }
-  const path = loaded.value.config.relay.callerTokensFile;
+  const files = loaded.value.config.relay.callerTokenFiles;
   try {
-    const outcome = path === undefined ? 'absent' : resetCallerToken(path, nodeId);
+    const outcome = files === undefined ? 'absent' : resetCallerToken(files, nodeId);
     process.stderr.write(
       outcome === 'removed'
         ? 'Caller token binding removed.\n'

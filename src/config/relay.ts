@@ -26,9 +26,9 @@ export interface RelayConfig {
   */
   readonly callerTokenMode?: 'off' | 'log-only' | 'enforce';
   /**
-  RELAY-30: the caller token store; the composition default is under the data directory.
+  RELAY-30, RELAY-31: the caller token store (by default under the data directory) and its marker.
   */
-  readonly callerTokensFile?: string | undefined;
+  readonly callerTokenFiles?: { readonly store: string; readonly marker: string } | undefined;
   /**
   RELAY-30: days after its mint a node's binding lapses and is pruned.
   */
@@ -74,6 +74,7 @@ export const CALLER_TOKEN_MODES = ['off', 'log-only', 'enforce'] as const;
 RELAY-30: the caller token store's file name under `VAULTGATE_DATA_DIR` when no path is set.
 */
 export const CALLER_TOKENS_FILE_NAME = 'relay-caller-tokens.json';
+export const CALLER_TOKENS_MARKER_NAME = 'relay-caller-tokens.created';
 
 export const DEFAULT_CALLER_TOKEN_TTL_DAYS = 30;
 export const MAX_CALLER_TOKEN_TTL_DAYS = 3650;

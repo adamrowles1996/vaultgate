@@ -4,7 +4,12 @@ import { fail, ok, type Result } from '../result.ts';
 
 import { type ActionsConfig, actionsWarnings } from './actions.ts';
 import { type Environment, withoutEmptyValues } from './environment.ts';
-import { CALLER_TOKENS_FILE_NAME, type RelayConfig, relayWarnings } from './relay.ts';
+import {
+  CALLER_TOKENS_FILE_NAME,
+  CALLER_TOKENS_MARKER_NAME,
+  type RelayConfig,
+  relayWarnings,
+} from './relay.ts';
 import { environmentSchema, type LogLevel, type ParsedEnvironment } from './schema.ts';
 import {
   readSecretFileFromDisk,
@@ -95,10 +100,13 @@ function toRelayConfig(data: ParsedEnvironment): RelayConfig {
     registrationMode: data.VAULTGATE_RELAY_REGISTRATION_MODE,
     registrationsFile: data.VAULTGATE_RELAY_REGISTRATIONS_FILE,
     callerTokenMode: data.VAULTGATE_RELAY_CALLER_TOKEN_MODE,
-    // RELAY-30: the store defaults to a file under the data directory.
-    callerTokensFile:
-      data.VAULTGATE_RELAY_CALLER_TOKENS_FILE ??
-      join(data.VAULTGATE_DATA_DIR, CALLER_TOKENS_FILE_NAME),
+    // RELAY-30, RELAY-31: the store may live elsewhere; its marker stays in the data directory.
+    callerTokenFiles: {
+      store:
+        data.VAULTGATE_RELAY_CALLER_TOKENS_FILE ??
+        join(data.VAULTGATE_DATA_DIR, CALLER_TOKENS_FILE_NAME),
+      marker: join(data.VAULTGATE_DATA_DIR, CALLER_TOKENS_MARKER_NAME),
+    },
     callerTokenTtlDays: data.VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS,
     listen: data.VAULTGATE_RELAY_LISTEN,
     tags: data.VAULTGATE_RELAY_TAGS,

@@ -84,7 +84,10 @@ describe('loadConfig', () => {
         registrationMode: 'enforce',
         registrationsFile: undefined,
         callerTokenMode: 'off',
-        callerTokensFile: 'data/relay-caller-tokens.json',
+        callerTokenFiles: {
+          store: 'data/relay-caller-tokens.json',
+          marker: 'data/relay-caller-tokens.created',
+        },
         callerTokenTtlDays: 30,
         listen: undefined,
         tags: [],
@@ -184,7 +187,10 @@ describe('loadConfig', () => {
         registrationMode: 'enforce',
         registrationsFile: undefined,
         callerTokenMode: 'off',
-        callerTokensFile: '/var/lib/vaultgate/relay-caller-tokens.json',
+        callerTokenFiles: {
+          store: '/var/lib/vaultgate/relay-caller-tokens.json',
+          marker: '/var/lib/vaultgate/relay-caller-tokens.created',
+        },
         callerTokenTtlDays: 30,
         listen: undefined,
         tags: [],

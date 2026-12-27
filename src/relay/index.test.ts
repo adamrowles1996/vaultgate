@@ -109,7 +109,10 @@ describe('createRelay', () => {
     const on = relay(fakeLocalApi([]), {
       ...CONFIG,
       callerTokenMode: 'enforce',
-      callerTokensFile: '/nonexistent/vaultgate-test/caller-tokens.json',
+      callerTokenFiles: {
+        store: '/nonexistent/vaultgate-test/caller-tokens.json',
+        marker: '/nonexistent/vaultgate-test/caller-tokens.created',
+      },
       callerTokenTtlDays: 1,
     });
     const minted = await on.request('/caller-token', {
@@ -128,7 +131,10 @@ describe('createRelay', () => {
     const config: RelayConfig = {
       ...CONFIG,
       callerTokenMode: 'enforce',
-      callerTokensFile: join(directory, 'tokens.json'),
+      callerTokenFiles: {
+        store: join(directory, 'tokens.json'),
+        marker: join(directory, 'tokens.created'),
+      },
       callerTokenTtlDays: 2,
     };
     const headers = { host: RELAY_HOST };

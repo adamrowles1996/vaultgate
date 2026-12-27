@@ -15,7 +15,8 @@ All notable changes to this project are documented here. The format follows
   later asks are `409`. With `VAULTGATE_RELAY_CALLER_TOKEN_MODE=enforce`, a bound node's requests
   without a matching `X-Vaultgate-Caller-Token` header are refused `403` before any route or the
   vault, `/mcp/token` included; `log-only` records `relay.caller_token_would_deny` instead. Nodes
-  that never minted are admitted in every mode. New settings `VAULTGATE_RELAY_CALLER_TOKEN_MODE`
+  that never minted are admitted in every mode. A store that goes missing after its first mint is
+  refused as unreadable, not taken for a first start. New settings `VAULTGATE_RELAY_CALLER_TOKEN_MODE`
   (default `off`: admission unchanged, store never read), `VAULTGATE_RELAY_CALLER_TOKENS_FILE`
   (default `<VAULTGATE_DATA_DIR>/relay-caller-tokens.json`) and
   `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` (default 30), and the operator command

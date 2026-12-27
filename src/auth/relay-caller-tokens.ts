@@ -8,22 +8,17 @@
  * database migration is involved and rolling the binary back costs nothing.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname, join } from 'node:path';
 
-import { z } from 'zod';
+import {
+  type CallerTokenEntry,
+  type CallerTokenFiles,
+  MAX_BYTES,
+  MAX_CALLER_TOKENS,
+  readStore,
+  replaceStore,
+  serialise,
+  underLock,
+} from './relay-caller-token-file.ts';
 
 /**
 RELAY-30: the recognisable prefix leak scanners (and the repository's gitleaks rule) look for.
@@ -31,28 +26,8 @@ RELAY-30: the recognisable prefix leak scanners (and the repository's gitleaks r
 export const CALLER_TOKEN_PREFIX = 'vg_rc_';
 const TOKEN_RANDOM_BYTES = 32;
 const AUDIT_HASH_CHARACTERS = 12;
-const MAX_BYTES = 4 * 1024 * 1024;
-export const MAX_CALLER_TOKENS = 10_000;
 export const DAY_MS = 86_400_000;
-const MAX_NODE_NAME_LENGTH = 253;
-const MAX_NODE_ID_LENGTH = 128;
 const FAILURE = 'Relay caller token store update failed.';
-
-const entrySchema = z.strictObject({
-  nodeId: z.string().min(1).max(MAX_NODE_ID_LENGTH),
-  node: z.string().max(MAX_NODE_NAME_LENGTH),
-  tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
-  mintedAt: z.number().int().nonnegative(),
-});
-
-const storeSchema = z
-  .strictObject({
-    version: z.literal(1),
-    tokens: z.array(entrySchema).max(MAX_CALLER_TOKENS),
-  })
-  .refine(({ tokens }) => new Set(tokens.map((entry) => entry.nodeId)).size === tokens.length);
-
-type CallerTokenEntry = z.output<typeof entrySchema>;
 
 /**
 RELAY-32: `off` is today's relay; a future `require` mode would also refuse nodes that never minted.
@@ -110,89 +85,17 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-/**
-RELAY-30: the store as written, validated as it will be read, so no write can make it unreadable.
-*/
-function serialise(tokens: readonly CallerTokenEntry[]): string {
-  return JSON.stringify(storeSchema.parse({ version: 1, tokens }));
-}
-
-/**
-RELAY-30: refuse symlinks, devices and oversized files without reading them; a missing file is empty.
-*/
-function readStore(path: string, maxBytes = MAX_BYTES): readonly CallerTokenEntry[] {
-  let fd: number;
-  try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      statSync(dirname(path)); // throws: a missing directory is no store, not an empty one
-      return [];
-    }
-    throw error;
-  }
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > maxBytes) {
-      throw new Error('Invalid relay caller token store.');
-    }
-    const buffer = Buffer.alloc(maxBytes + 1);
-    const count = readSync(fd, buffer, 0, buffer.length, 0);
-    return storeSchema.parse(JSON.parse(buffer.subarray(0, count).toString('utf8'))).tokens;
-  } finally {
-    closeSync(fd);
-  }
-}
-
 function isLive(entry: CallerTokenEntry, now: number, ttlMs: number): boolean {
   return now - entry.mintedAt < ttlMs;
 }
 
-/**
-RELAY-30: a complete, flushed, private file replaces the store; nothing is written in place.
-*/
-function replaceStore(path: string, lock: string, text: string): void {
-  const temporary = join(lock, 'tokens.json');
-  const fd = openSync(temporary, 'wx', 0o600);
-  try {
-    writeFileSync(fd, text, 'utf8');
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(temporary, path);
-}
-
-/**
-Runs `update` holding `<path>.lock`; a held lock is `store_busy`, never taken over.
-*/
-function underLock<T>(
-  path: string,
-  update: (lock: string) => T,
-): T | { readonly problem: 'store_busy' | 'store_unavailable' } {
-  const lock = `${path}.lock`;
-  try {
-    mkdirSync(lock, { mode: 0o700 });
-  } catch (error) {
-    const isBusy = (error as NodeJS.ErrnoException).code === 'EEXIST';
-    return { problem: isBusy ? 'store_busy' : 'store_unavailable' };
-  }
-  try {
-    return update(lock);
-  } catch {
-    return { problem: 'store_unavailable' };
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
-}
-
 function mintUnderLock(
-  path: string,
+  files: CallerTokenFiles,
   lock: string,
   entry: Omit<CallerTokenEntry, 'tokenHash'>,
   options: Required<CallerTokenOptions>,
 ): MintResult {
-  const live = readStore(path, options.maxBytes).filter((each) =>
+  const live = readStore(files, options.maxBytes).filter((each) =>
     isLive(each, entry.mintedAt, options.ttlMs),
   );
   if (live.some((each) => each.nodeId === entry.nodeId)) {
@@ -207,7 +110,7 @@ function mintUnderLock(
   if (Buffer.byteLength(text) > options.maxBytes) {
     return { problem: 'store_full' };
   }
-  replaceStore(path, lock, text);
+  replaceStore(files, lock, text);
   return { token, tokenId: tokenHash.slice(0, AUDIT_HASH_CHARACTERS) };
 }
 
@@ -230,11 +133,11 @@ function verdictFor(
 }
 
 /**
-RELAY-30, RELAY-31: the file-backed store; `path` undefined means the store is unavailable.
+RELAY-30, RELAY-31: the file-backed store; `files` undefined means the store is unavailable.
 */
 export function fileCallerTokens(
   mode: CallerTokenMode,
-  path: string | undefined,
+  files: CallerTokenFiles | undefined,
   options: CallerTokenOptions,
 ): RelayCallerTokens {
   const settings: Required<CallerTokenOptions> = {
@@ -250,10 +153,10 @@ export function fileCallerTokens(
       }
       let entry: CallerTokenEntry | undefined;
       try {
-        if (path === undefined) {
+        if (files === undefined) {
           return 'caller_token_store_unavailable';
         }
-        entry = readStore(path, settings.maxBytes).find(
+        entry = readStore(files, settings.maxBytes).find(
           (each) => each.nodeId === nodeId && isLive(each, now, settings.ttlMs),
         );
       } catch {
@@ -262,10 +165,10 @@ export function fileCallerTokens(
       return verdictFor(entry, presented);
     },
     mint(nodeId, node, now) {
-      return path === undefined
+      return files === undefined
         ? { problem: 'store_unavailable' }
-        : underLock(path, (lock) =>
-            mintUnderLock(path, lock, { nodeId, node, mintedAt: now }, settings),
+        : underLock(files, (lock) =>
+            mintUnderLock(files, lock, { nodeId, node, mintedAt: now }, settings),
           );
     },
   };
@@ -277,14 +180,14 @@ export function fileCallerTokens(
  * token. Answers whether an entry was removed; throws a message free of
  * paths and contents when the store cannot be read or locked.
  */
-export function resetCallerToken(path: string, nodeId: string): 'removed' | 'absent' {
-  const outcome = underLock(path, (lock): 'removed' | 'absent' => {
-    const tokens = readStore(path);
+export function resetCallerToken(files: CallerTokenFiles, nodeId: string): 'removed' | 'absent' {
+  const outcome = underLock(files, (lock): 'removed' | 'absent' => {
+    const tokens = readStore(files);
     const kept = tokens.filter((entry) => entry.nodeId !== nodeId);
     if (kept.length === tokens.length) {
       return 'absent';
     }
-    replaceStore(path, lock, serialise(kept));
+    replaceStore(files, lock, serialise(kept));
     return 'removed';
   });
   if (outcome === 'removed' || outcome === 'absent') {

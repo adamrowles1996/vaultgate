@@ -56,7 +56,7 @@ export function createRelay(options: RelayOptions): RelayApp {
     // RELAY-32: caller tokens are off unless the operator turns them on.
     callerTokens: fileCallerTokens(
       options.config.callerTokenMode ?? 'off',
-      options.config.callerTokensFile,
+      options.config.callerTokenFiles,
       { ttlMs: (options.config.callerTokenTtlDays ?? DEFAULT_CALLER_TOKEN_TTL_DAYS) * DAY_MS },
     ),
     listen: options.listen,

@@ -54,7 +54,10 @@ describe('relay configuration', () => {
       registrationMode: 'enforce',
       registrationsFile: undefined,
       callerTokenMode: 'off',
-      callerTokensFile: 'data/relay-caller-tokens.json',
+      callerTokenFiles: {
+        store: 'data/relay-caller-tokens.json',
+        marker: 'data/relay-caller-tokens.created',
+      },
       callerTokenTtlDays: 30,
       listen: undefined,
       tags: [],
@@ -78,7 +81,10 @@ describe('relay configuration', () => {
       registrationMode: 'log-only',
       registrationsFile: undefined,
       callerTokenMode: 'off',
-      callerTokensFile: 'data/relay-caller-tokens.json',
+      callerTokenFiles: {
+        store: 'data/relay-caller-tokens.json',
+        marker: 'data/relay-caller-tokens.created',
+      },
       callerTokenTtlDays: 30,
       listen: { host: '100.64.0.10', port: 8087 },
       tags: ['tag:sandbox', 'tag:ci'],
@@ -194,7 +200,10 @@ describe('relay caller token configuration', () => {
   it('RELAY-32 defaults caller tokens off, with a 30-day binding under the data directory', () => {
     const { relay } = unwrapOk(loadConfig({ ...ENABLED, VAULTGATE_DATA_DIR: '/srv/vg' })).config;
     expect(relay.callerTokenMode).toBe('off');
-    expect(relay.callerTokensFile).toBe('/srv/vg/relay-caller-tokens.json');
+    expect(relay.callerTokenFiles).toStrictEqual({
+      store: '/srv/vg/relay-caller-tokens.json',
+      marker: '/srv/vg/relay-caller-tokens.created',
+    });
     expect(relay.callerTokenTtlDays).toBe(30);
   });
 
@@ -227,7 +236,10 @@ describe('relay caller token configuration', () => {
     expect(loaded.config.relay).toMatchObject({
       listen: undefined,
       callerTokenMode: 'enforce',
-      callerTokensFile: '/trusted/caller-tokens.json',
+      callerTokenFiles: {
+        store: '/trusted/caller-tokens.json',
+        marker: 'data/relay-caller-tokens.created',
+      },
       callerTokenTtlDays: 7,
     });
   });
