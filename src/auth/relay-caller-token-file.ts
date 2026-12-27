@@ -9,7 +9,6 @@
 import {
   closeSync,
   constants,
-  existsSync,
   fstatSync,
   fsyncSync,
   lstatSync,
@@ -29,7 +28,6 @@ export const MAX_BYTES = 4 * 1024 * 1024;
 export const MAX_CALLER_TOKENS = 10_000;
 const MAX_NODE_NAME_LENGTH = 253;
 const MAX_NODE_ID_LENGTH = 128;
-const LOST = 'The relay caller token store is missing.';
 
 const entrySchema = z.strictObject({
   nodeId: z.string().min(1).max(MAX_NODE_ID_LENGTH),
@@ -54,9 +52,9 @@ export interface CallerTokenFiles {
   readonly store: string;
   readonly marker: string;
   /**
-  A store is known to have been written, whatever became of the marker.
+  What this process has learnt: a store seen or written stays known, whatever becomes of the files.
   */
-  readonly wasWritten?: boolean;
+  readonly seen?: { written: boolean };
 }
 
 function hasCode(error: unknown, code: string): boolean {
@@ -64,24 +62,34 @@ function hasCode(error: unknown, code: string): boolean {
 }
 
 /**
+Anything but a plain "not there" counts as there, so a doubt never reads as a first start.
+*/
+function isThere(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    return !hasCode(error, 'ENOENT');
+  }
+}
+
+/**
 RELAY-31: throws unless the missing store means that no token was ever minted.
 */
-function requireFirstStart({ store, marker, wasWritten }: CallerTokenFiles): void {
-  if (wasWritten === true) {
-    throw new Error(LOST);
-  }
+function requireFirstStart({ store, marker, seen }: CallerTokenFiles): void {
   // A missing directory throws here: it is no store, not an empty one.
   statSync(dirname(store));
   statSync(dirname(marker));
-  try {
-    lstatSync(marker);
-  } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
-      return;
-    }
-    throw error;
+  if (seen?.written === true || isThere(marker)) {
+    throw new Error('The relay caller token store is missing.');
   }
-  throw new Error(LOST);
+}
+
+function noteWritten(files: CallerTokenFiles): void {
+  const { seen } = files;
+  if (seen !== undefined) {
+    seen.written = true;
+  }
 }
 
 function leaveMarker(marker: string): void {
@@ -95,21 +103,24 @@ function leaveMarker(marker: string): void {
 }
 
 /**
- * RELAY-31: at start-up, a store that is there or a token the audit trail
- * says was issued means a store has been written, so a missing marker is put
- * back. A marker that cannot be left does not stop start-up: what was learnt
- * holds for as long as the process runs.
+ * RELAY-31: at start-up, a store or marker that is there, or a token the audit
+ * trail says was issued, means a store has been written, so a missing marker
+ * is put back. The trail is asked only when both files are missing. One that
+ * cannot answer, or a marker that cannot be left, does not stop start-up: a
+ * missing store is refused for as long as this process runs, and the next
+ * start asks again.
  */
-export function settleMarker(files: CallerTokenFiles, wasIssued: boolean): CallerTokenFiles {
-  const isWritten = wasIssued || existsSync(files.store);
-  if (isWritten) {
-    try {
+export function settleMarker(files: CallerTokenFiles, wasIssued: () => boolean): CallerTokenFiles {
+  const seen = { written: true };
+  try {
+    seen.written = isThere(files.store) || isThere(files.marker) || wasIssued();
+    if (seen.written) {
       leaveMarker(files.marker);
-    } catch {
-      // `wasWritten` below refuses in its place.
     }
+  } catch {
+    // `seen` refuses in the marker's place.
   }
-  return { ...files, wasWritten: isWritten };
+  return { ...files, seen };
 }
 
 /**
@@ -136,6 +147,7 @@ export function readStore(
     }
     throw error;
   }
+  noteWritten(files);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > maxBytes) {
@@ -164,6 +176,7 @@ export function replaceStore(files: CallerTokenFiles, lock: string, text: string
   // Before the rename, so no moment has a store that could vanish unnoticed.
   leaveMarker(files.marker);
   renameSync(temporary, files.store);
+  noteWritten(files);
 }
 
 /**

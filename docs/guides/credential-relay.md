@@ -230,13 +230,20 @@ sudo -u vaultgate sh -c 'umask 077; printf "%s" "{\"version\":1,\"tokens\":[]}" 
   > /var/lib/vaultgate/relay-caller-tokens.json'
 ```
 
+In Docker, from the host:
+
+```sh
+docker run --rm -u 10001 -v vaultgate-data:/data alpine \
+  sh -c 'umask 077; printf "%s" "{\"version\":1,\"tokens\":[]}" > /data/relay-caller-tokens.json'
+```
+
 Every node is then served without a token until it mints, and whatever asks first on a node wins,
 so do it only when no untrusted code is running on your nodes, and have each agent mint at once.
 Removing `relay-caller-tokens.created` instead is not enough: the next start puts it back.
 
-One case cannot be told from a first start: both files are gone and the audit trail has no record
-of a token, because the database is gone too, was backed up before the first token was issued, or
-no longer keeps events that old. [Back the store up with the database](backup-and-restore.md).
+One case cannot be told from a first start: vaultgate starts with both files gone and an audit
+trail that has no record of a token, because the database is gone too, was backed up before the
+first token was issued, no longer keeps events that old, or could not be written at the time. [Back the store up with the database](backup-and-restore.md).
 
 ## Operating it
 

@@ -81,7 +81,7 @@ export interface CallerTokenOptions {
   */
   readonly maxBytes?: number;
   /**
-  RELAY-31: whether a token is on record as issued; asked once, and never while the mode is off.
+  RELAY-31: whether a token is on record as issued; asked at most once, with neither file there.
   */
   readonly wasIssued?: () => boolean;
 }
@@ -150,7 +150,7 @@ export function fileCallerTokens(
   const files =
     mode === 'off' || paths === undefined
       ? paths
-      : settleMarker(paths, options.wasIssued?.() ?? false);
+      : settleMarker(paths, options.wasIssued ?? ((): boolean => false));
   const settings: Settings = {
     ttlMs: options.ttlMs,
     random: options.random ?? randomBytes,
