@@ -1,5 +1,5 @@
 /**
- * Relay admission (RELAY-2, RELAY-3, RELAY-9, RELAY-19, RELAY-23): every
+ * Relay admission (RELAY-2, RELAY-3, RELAY-9, RELAY-19, RELAY-31): every
  * request is admitted before any route runs. No browser origin, the listen
  * address as its `Host`, a tailnet peer the local Tailscale daemon names, a
  * tag the operator listed, the node's rate limit, its caller token when
@@ -48,7 +48,7 @@ export interface Refusal {
 export interface Admitted {
   readonly caller: Caller;
   /**
-  The daemon's StableID for the caller's node, for `/caller-token` (RELAY-22).
+  The daemon's StableID for the caller's node, for `/caller-token` (RELAY-30).
   */
   readonly nodeId: string | undefined;
 }
@@ -156,7 +156,7 @@ export function createAdmission(dependencies: AdmissionDependencies): Admit {
         retryAfterSeconds: decision.retryAfterSeconds,
       };
     }
-    // RELAY-23: after the rate limit, before the registration check.
+    // RELAY-31: after the rate limit, before the registration check.
     const tokenProblem = gate.problem(context, peer, address);
     if (tokenProblem !== undefined) {
       return { reason: tokenProblem, ip: address, node: peer.node };

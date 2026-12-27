@@ -183,7 +183,7 @@ export interface RelayHarnessOptions {
   */
   readonly issueMcpToken?: IssueMcpToken;
   /**
-  RELAY-22 to RELAY-24: the caller token store; `off` (as deployed today) by default.
+  RELAY-30 to RELAY-32: the caller token store; `off` (as deployed today) by default.
   */
   readonly callerTokens?: RelayCallerTokens;
 }

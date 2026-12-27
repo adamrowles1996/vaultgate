@@ -53,7 +53,7 @@ export function createRelay(options: RelayOptions): RelayApp {
       options.config.registrationMode ?? 'enforce',
       options.config.registrationsFile,
     ),
-    // RELAY-24: caller tokens are off unless the operator turns them on.
+    // RELAY-32: caller tokens are off unless the operator turns them on.
     callerTokens: fileCallerTokens(
       options.config.callerTokenMode ?? 'off',
       options.config.callerTokensFile,

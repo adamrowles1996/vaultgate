@@ -142,7 +142,7 @@ client with only the grants your sandboxes need is the narrowest choice.
 The relay knows nodes, not processes. When a sandbox runs your agent as one Unix user and
 untrusted code (a pull request's test runner and every package it installs) as another, both
 reach the relay as the same node. A caller token keeps the second out without narrowing the
-first (spec 15.7a, RELAY-22 to RELAY-24).
+first (spec 15.7a, RELAY-30 to RELAY-32).
 
 ```sh
 VAULTGATE_RELAY_CALLER_TOKEN_MODE=off            # off | log-only | enforce

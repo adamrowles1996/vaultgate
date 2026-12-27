@@ -6,7 +6,7 @@
  * the lines to standard output; nothing else in the process writes there.
  *
  * `relay publish-registrations` (RELAY-19) and `relay reset-caller-token`
- * (RELAY-24) are the relay's operator commands; run the latter as the
+ * (RELAY-32) are the relay's operator commands; run the latter as the
  * service's user, so the store it rewrites stays readable by the service.
  */
 import { parseExportArguments, USAGE, writeAuditExport } from './audit/export-command.ts';
@@ -36,7 +36,7 @@ function publishRegistrations(): void {
 }
 
 /**
-RELAY-24: `vaultgate relay reset-caller-token <StableID>` frees one node's binding so it can mint again.
+RELAY-32: `vaultgate relay reset-caller-token <StableID>` frees one node's binding so it can mint again.
 */
 function resetCallerTokenCommand(): void {
   const [nodeId] = commandArguments.slice(2);

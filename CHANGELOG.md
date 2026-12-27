@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- RELAY-22 to RELAY-24: optional per-node caller tokens for the credential relay, so an agent
+- RELAY-30 to RELAY-32: optional per-node caller tokens for the credential relay, so an agent
   keeps the relay while another local user on the same node (a test runner executing untrusted
   code) is kept out. `POST /caller-token` hands a node's first asker one `vg_rc_` token, bound to
   the node's StableID and stored only as a SHA-256 in a 0600 file written by atomic rename;

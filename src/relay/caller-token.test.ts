@@ -81,7 +81,7 @@ describe('relay caller tokens', () => {
     });
   }
 
-  it('RELAY-24 off ignores the header, never reads the store and keeps /caller-token unknown', async () => {
+  it('RELAY-32 off ignores the header, never reads the store and keeps /caller-token unknown', async () => {
     const store: RelayCallerTokens = { mode: 'off', check: vi.fn(), mint: vi.fn() };
     const target = relayHarness({ callerTokens: store });
     expect(await relayStatus(target, PASSWORD_PATH, { [HEADER]: 'vg_rc_wrong' })).toBe(200);
@@ -92,7 +92,7 @@ describe('relay caller tokens', () => {
     expect(store.mint).not.toHaveBeenCalled();
   });
 
-  it('RELAY-22 hands the first asker the token once, uncached, and audits only its hash prefix', async () => {
+  it('RELAY-30 hands the first asker the token once, uncached, and audits only its hash prefix', async () => {
     const target = harness('log-only');
     const first = await post(target, '/caller-token');
     expect(first.status).toBe(200);
@@ -120,7 +120,7 @@ describe('relay caller tokens', () => {
     expect(target.logged()).not.toContain(body.data.token);
   });
 
-  it('RELAY-22 refuses a node without a StableID and a request with an Origin', async () => {
+  it('RELAY-30 refuses a node without a StableID and a request with an Origin', async () => {
     const anonymous = harness('enforce', ANONYMOUS);
     expect(await postStatus(anonymous, '/caller-token')).toBe(403);
     expect(actions(anonymous, 'relay.caller_token')).toStrictEqual([
@@ -136,7 +136,7 @@ describe('relay caller tokens', () => {
     expect(existsSync(storePath)).toBe(false);
   });
 
-  it('RELAY-22 answers 503 when the store is busy, and the rate limit still applies to minting', async () => {
+  it('RELAY-30 answers 503 when the store is busy, and the rate limit still applies to minting', async () => {
     const target = harness('enforce');
     mkdirSync(`${storePath}.lock`);
     const busy = await post(target, '/caller-token');
@@ -151,7 +151,7 @@ describe('relay caller tokens', () => {
     expect(await postStatus(target, '/caller-token')).toBe(429);
   });
 
-  it('RELAY-22 leaves registration enforcement in force: an unregistered node cannot mint', async () => {
+  it('RELAY-30 leaves registration enforcement in force: an unregistered node cannot mint', async () => {
     const target = harness('enforce', {
       registrations: { mode: 'enforce', find: () => ({ problem: 'unregistered' }) },
     });
@@ -159,7 +159,7 @@ describe('relay caller tokens', () => {
     expect(existsSync(storePath)).toBe(false);
   });
 
-  it('RELAY-23 refuses a bound node without its token, or with a wrong one, before the vault', async () => {
+  it('RELAY-31 refuses a bound node without its token, or with a wrong one, before the vault', async () => {
     const target = harness('enforce');
     const value = await mintedToken(target);
     const reveal = vi.spyOn(target.vault, 'getSecret');
@@ -173,7 +173,7 @@ describe('relay caller tokens', () => {
     ]);
   });
 
-  it('RELAY-23 issues no /mcp token to another local user of a bound node', async () => {
+  it('RELAY-31 issues no /mcp token to another local user of a bound node', async () => {
     const issue = vi.fn(() => ({ clientId: 'client', tokenId: 'prefix', token: {} }));
     const target = harness('enforce', { issueMcpToken: issue });
     const value = await mintedToken(target);
@@ -183,7 +183,7 @@ describe('relay caller tokens', () => {
     expect(issue).toHaveBeenCalledTimes(1);
   });
 
-  it('RELAY-23 admits a node that never minted, auditing it once as unbound', async () => {
+  it('RELAY-31 admits a node that never minted, auditing it once as unbound', async () => {
     const target = harness('enforce');
     expect(await relayStatus(target, '/status')).toBe(200);
     expect(await relayStatus(target, '/status')).toBe(200);
@@ -193,7 +193,7 @@ describe('relay caller tokens', () => {
     expect(await relayStatus(harness('enforce', ANONYMOUS), '/status')).toBe(200);
   });
 
-  it('RELAY-23 fails closed when the store cannot be read', async () => {
+  it('RELAY-31 fails closed when the store cannot be read', async () => {
     writeFileSync(storePath, '{corrupt');
     const target = harness('enforce');
     const status = vi.spyOn(target.vault, 'status');
@@ -206,7 +206,7 @@ describe('relay caller tokens', () => {
     ]);
   });
 
-  it('RELAY-24 log-only admits a bound node without its token and records what enforce would refuse', async () => {
+  it('RELAY-32 log-only admits a bound node without its token and records what enforce would refuse', async () => {
     const target = harness('log-only');
     await mintedToken(target);
     expect(await relayStatus(target, PASSWORD_PATH)).toBe(200);
@@ -222,7 +222,7 @@ describe('relay caller tokens', () => {
     expect(target.logged()).toContain('relay caller token alert');
   });
 
-  it('RELAY-24 log-only admits and warns when the store cannot be read', async () => {
+  it('RELAY-32 log-only admits and warns when the store cannot be read', async () => {
     writeFileSync(storePath, '{corrupt');
     const target = harness('log-only');
     const response = await relayGet(target, '/status');
@@ -234,7 +234,7 @@ describe('relay caller tokens', () => {
     ]);
   });
 
-  it('RELAY-23 remembers a bounded number of unbound nodes, starting afresh when full', () => {
+  it('RELAY-31 remembers a bounded number of unbound nodes, starting afresh when full', () => {
     const audit = { record: vi.fn() };
     const gate = createCallerTokenGate({
       callerTokens: { mode: 'log-only', check: () => 'unbound', mint: vi.fn() },

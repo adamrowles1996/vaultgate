@@ -191,20 +191,20 @@ describe('relay configuration', () => {
 });
 
 describe('relay caller token configuration', () => {
-  it('RELAY-24 defaults caller tokens off, with a 30-day binding under the data directory', () => {
+  it('RELAY-32 defaults caller tokens off, with a 30-day binding under the data directory', () => {
     const { relay } = unwrapOk(loadConfig({ ...ENABLED, VAULTGATE_DATA_DIR: '/srv/vg' })).config;
     expect(relay.callerTokenMode).toBe('off');
     expect(relay.callerTokensFile).toBe('/srv/vg/relay-caller-tokens.json');
     expect(relay.callerTokenTtlDays).toBe(30);
   });
 
-  it.each(['off', 'log-only', 'enforce'])('RELAY-24 accepts caller token mode %s', (mode) => {
+  it.each(['off', 'log-only', 'enforce'])('RELAY-32 accepts caller token mode %s', (mode) => {
     const loaded = unwrapOk(loadConfig({ ...ENABLED, VAULTGATE_RELAY_CALLER_TOKEN_MODE: mode }));
     expect(loaded.config.relay.callerTokenMode).toBe(mode);
     expect(loaded.warnings).toStrictEqual([]);
   });
 
-  it('RELAY-24 refuses only an unknown mode, a relative store path or an out-of-range lifetime', () => {
+  it('RELAY-32 refuses only an unknown mode, a relative store path or an out-of-range lifetime', () => {
     expect(issues({ ...ENABLED, VAULTGATE_RELAY_CALLER_TOKEN_MODE: 'require' })).toContain(
       'VAULTGATE_RELAY_CALLER_TOKEN_MODE',
     );

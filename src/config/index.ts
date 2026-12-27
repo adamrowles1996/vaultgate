@@ -95,7 +95,7 @@ function toRelayConfig(data: ParsedEnvironment): RelayConfig {
     registrationMode: data.VAULTGATE_RELAY_REGISTRATION_MODE,
     registrationsFile: data.VAULTGATE_RELAY_REGISTRATIONS_FILE,
     callerTokenMode: data.VAULTGATE_RELAY_CALLER_TOKEN_MODE,
-    // RELAY-22: the store defaults to a file under the data directory.
+    // RELAY-30: the store defaults to a file under the data directory.
     callerTokensFile:
       data.VAULTGATE_RELAY_CALLER_TOKENS_FILE ??
       join(data.VAULTGATE_DATA_DIR, CALLER_TOKENS_FILE_NAME),

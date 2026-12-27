@@ -50,7 +50,7 @@ function isScalarKind(kind: string): kind is ScalarKind {
 }
 
 /**
-RELAY-22: `POST /caller-token` exists only when caller tokens are not `off`.
+RELAY-30: `POST /caller-token` exists only when caller tokens are not `off`.
 */
 function addCallerTokenRoute(app: RelayApp, dependencies: RelayAppDependencies): void {
   if (dependencies.callerTokens.mode !== 'off') {

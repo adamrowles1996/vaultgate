@@ -1,5 +1,5 @@
 /**
- * Caller tokens (RELAY-22 to RELAY-24): an extra factor, bound to a node's
+ * Caller tokens (RELAY-30 to RELAY-32): an extra factor, bound to a node's
  * StableID, that lets the agent on a node keep the relay while another local
  * user on the same node (a test runner executing untrusted code) is kept
  * out. `POST /caller-token` hands the node's first asker its token once;
@@ -36,7 +36,7 @@ export interface CallerTokenDependencies {
 
 export interface CallerTokenGate {
   /**
-  RELAY-23: the refusal reason, or `undefined` to admit the request.
+  RELAY-31: the refusal reason, or `undefined` to admit the request.
   */
   readonly problem: (context: Context, peer: TailnetPeer, address: string) => string | undefined;
 }
@@ -78,7 +78,7 @@ export function createCallerTokenGate(dependencies: CallerTokenDependencies): Ca
       if (verdict === 'match') {
         return;
       }
-      // RELAY-24: a future `require` mode would refuse an unbound node here; today none does.
+      // RELAY-32: a future `require` mode would refuse an unbound node here; today none does.
       if (verdict === 'unbound') {
         noteUnbound(peer, address);
         return;
@@ -107,7 +107,7 @@ const PROBLEM_REPLY: Readonly<Record<MintProblem, RelayReply>> = {
 };
 
 /**
-RELAY-22: mint the node's token once; the answer carries it, the audit event only its hash prefix.
+RELAY-30: mint the node's token once; the answer carries it, the audit event only its hash prefix.
 */
 export function handleCallerTokenMint(
   dependencies: CallerTokenDependencies,

@@ -1,5 +1,5 @@
 /**
- * RELAY-22 to RELAY-24: per-node caller tokens for the credential relay. The
+ * RELAY-30 to RELAY-32: per-node caller tokens for the credential relay. The
  * first process on a node to ask is handed one token, bound to the node's
  * StableID; only its SHA-256 is kept. The token is an extra factor on top of
  * the tailnet identity, never an identity of its own and never a
@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 /**
-RELAY-22: the recognisable prefix leak scanners (and the repository's gitleaks rule) look for.
+RELAY-30: the recognisable prefix leak scanners (and the repository's gitleaks rule) look for.
 */
 export const CALLER_TOKEN_PREFIX = 'vg_rc_';
 const TOKEN_RANDOM_BYTES = 32;
@@ -54,12 +54,12 @@ const storeSchema = z
 type CallerTokenEntry = z.output<typeof entrySchema>;
 
 /**
-RELAY-24: `off` is today's relay; a future `require` mode would also refuse nodes that never minted.
+RELAY-32: `off` is today's relay; a future `require` mode would also refuse nodes that never minted.
 */
 export type CallerTokenMode = 'off' | 'log-only' | 'enforce';
 
 /**
-RELAY-23: what a request's header means for its node.
+RELAY-31: what a request's header means for its node.
 */
 export type CallerTokenVerdict =
   | 'unbound'
@@ -110,14 +110,14 @@ function hashToken(token: string): string {
 }
 
 /**
-RELAY-22: the store as written, validated as it will be read, so no write can make it unreadable.
+RELAY-30: the store as written, validated as it will be read, so no write can make it unreadable.
 */
 function serialise(tokens: readonly CallerTokenEntry[]): string {
   return JSON.stringify(storeSchema.parse({ version: 1, tokens }));
 }
 
 /**
-RELAY-22: refuse symlinks, devices and oversized files without reading them; a missing file is empty.
+RELAY-30: refuse symlinks, devices and oversized files without reading them; a missing file is empty.
 */
 function readStore(path: string, maxBytes = MAX_BYTES): readonly CallerTokenEntry[] {
   let fd: number;
@@ -147,7 +147,7 @@ function isLive(entry: CallerTokenEntry, now: number, ttlMs: number): boolean {
 }
 
 /**
-RELAY-22: a complete, flushed, private file replaces the store; nothing is written in place.
+RELAY-30: a complete, flushed, private file replaces the store; nothing is written in place.
 */
 function replaceStore(path: string, lock: string, text: string): void {
   const temporary = join(lock, 'tokens.json');
@@ -210,7 +210,7 @@ function mintUnderLock(
 }
 
 /**
-RELAY-23: the verdict for one request, comparing hashes in constant time.
+RELAY-31: the verdict for one request, comparing hashes in constant time.
 */
 function verdictFor(
   entry: CallerTokenEntry | undefined,
@@ -228,7 +228,7 @@ function verdictFor(
 }
 
 /**
-RELAY-22, RELAY-23: the file-backed store; `path` undefined means the store is unavailable.
+RELAY-30, RELAY-31: the file-backed store; `path` undefined means the store is unavailable.
 */
 export function fileCallerTokens(
   mode: CallerTokenMode,
@@ -270,7 +270,7 @@ export function fileCallerTokens(
 }
 
 /**
- * RELAY-24: the operator's reset of one node's binding (`vaultgate relay
+ * RELAY-32: the operator's reset of one node's binding (`vaultgate relay
  * reset-caller-token <StableID>`), for fleet hosts whose StableID outlives a
  * token. Answers whether an entry was removed; throws a message free of
  * paths and contents when the store cannot be read or locked.

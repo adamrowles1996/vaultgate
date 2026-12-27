@@ -94,7 +94,7 @@ describe('createRelay', () => {
     expect(asked[0]?.path).toBe(`/localapi/v0/whois?addr=${PEER_ADDRESS}`);
   });
 
-  it('RELAY-24 leaves caller tokens off, and /caller-token unknown, unless configured', async () => {
+  it('RELAY-32 leaves caller tokens off, and /caller-token unknown, unless configured', async () => {
     const off = await relay(fakeLocalApi([])).request('/caller-token', {
       method: 'POST',
       headers: { host: RELAY_HOST },

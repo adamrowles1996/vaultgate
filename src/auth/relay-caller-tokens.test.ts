@@ -74,7 +74,7 @@ describe('relay caller token store', () => {
     writeFileSync(path, JSON.stringify({ version: 1, tokens: entries }));
   }
 
-  it('RELAY-22 mints once per StableID, keeping only the hash in a private file', () => {
+  it('RELAY-30 mints once per StableID, keeping only the hash in a private file', () => {
     const store = fileCallerTokens('enforce', path, TTL);
     const minted = store.mint('n-agent', 'sandbox-1.example.ts.net', NOW);
     const value = token(minted);
@@ -101,7 +101,7 @@ describe('relay caller token store', () => {
     expect(snapshot(path).text).toBe(text);
   });
 
-  it('RELAY-22 lets the first of two concurrent minters win and refuses a held lock', () => {
+  it('RELAY-30 lets the first of two concurrent minters win and refuses a held lock', () => {
     const first = fileCallerTokens('enforce', path, TTL);
     const second = fileCallerTokens('enforce', path, TTL);
     const winner = token(first.mint('n-agent', 'node', NOW));
@@ -113,7 +113,7 @@ describe('relay caller token store', () => {
     expect(second.check('n-other', undefined, NOW)).toBe('unbound');
   });
 
-  it('RELAY-23 tells a matching, missing and wrong token apart, and an unbound node', () => {
+  it('RELAY-31 tells a matching, missing and wrong token apart, and an unbound node', () => {
     const store = fileCallerTokens('log-only', path, TTL);
     expect(store.check('n-agent', undefined, NOW)).toBe('unbound');
     const value = token(store.mint('n-agent', 'node', NOW));
@@ -125,7 +125,7 @@ describe('relay caller token store', () => {
     expect(store.check(undefined, value, NOW)).toBe('unbound');
   });
 
-  it('RELAY-22 uses the injected randomness for the token body', () => {
+  it('RELAY-30 uses the injected randomness for the token body', () => {
     const store = fileCallerTokens('enforce', path, {
       ...TTL,
       random: (n) => Buffer.alloc(n, 0xff),
@@ -133,7 +133,7 @@ describe('relay caller token store', () => {
     expect(token(store.mint('n-agent', 'node', NOW))).toBe(`vg_rc_${'_'.repeat(42)}8`);
   });
 
-  it('RELAY-22 lets a binding lapse after its lifetime and prunes lapsed entries on the next mint', () => {
+  it('RELAY-30 lets a binding lapse after its lifetime and prunes lapsed entries on the next mint', () => {
     seed([entry('n-old', NOW - 31 * DAY_MS), entry('n-live', NOW - DAY_MS)]);
     const store = fileCallerTokens('enforce', path, TTL);
     expect(store.check('n-old', undefined, NOW)).toBe('unbound');
@@ -143,14 +143,14 @@ describe('relay caller token store', () => {
     expect(stored.tokens.map((each) => each.nodeId)).toStrictEqual(['n-live', 'n-new']);
   });
 
-  it('RELAY-22 refuses to grow past its entry limit', () => {
+  it('RELAY-30 refuses to grow past its entry limit', () => {
     seed(Array.from({ length: MAX_CALLER_TOKENS }, (_, index) => entry(`n-${String(index)}`)));
     const store = fileCallerTokens('enforce', path, TTL);
     expect(store.mint('n-agent', 'node', NOW)).toStrictEqual({ problem: 'store_full' });
     expect(store.check('n-agent', undefined, NOW)).toBe('unbound');
   });
 
-  it('RELAY-22 never writes a store it could not read back: too large or a malformed entry', () => {
+  it('RELAY-30 never writes a store it could not read back: too large or a malformed entry', () => {
     seed([entry('n-live')]);
     const before = readFileSync(path, 'utf8');
     const small = fileCallerTokens('enforce', path, { ...TTL, maxBytes: before.length + 20 });
@@ -163,7 +163,7 @@ describe('relay caller token store', () => {
     expect(store.check('n-live', undefined, NOW)).toBe('caller_token_missing');
   });
 
-  it('RELAY-23 reports a corrupt, duplicated, oversized, linked or missing store as unavailable', () => {
+  it('RELAY-31 reports a corrupt, duplicated, oversized, linked or missing store as unavailable', () => {
     const target = join(directory, 'real.json');
     writeFileSync(target, JSON.stringify({ version: 1, tokens: [entry('n-agent')] }));
     const cases: readonly (() => void)[] = [
@@ -199,7 +199,7 @@ describe('relay caller token store', () => {
     expect(orphan.mint('n-agent', 'node', NOW)).toStrictEqual({ problem: 'store_unavailable' });
   });
 
-  it('RELAY-24 resets one StableID, keeping every other binding', () => {
+  it('RELAY-32 resets one StableID, keeping every other binding', () => {
     const store = fileCallerTokens('enforce', path, TTL);
     const kept = token(store.mint('n-kept', 'node', NOW));
     token(store.mint('n-reset', 'node', NOW));
@@ -211,7 +211,7 @@ describe('relay caller token store', () => {
     token(store.mint('n-reset', 'node', NOW));
   });
 
-  it('RELAY-24 creates nothing when resetting an absent store and fails without detail', () => {
+  it('RELAY-32 creates nothing when resetting an absent store and fails without detail', () => {
     expect(resetCallerToken(path, 'n-agent')).toBe('absent');
     expect(readdirSync(directory)).toStrictEqual([]);
     writeFileSync(path, '{"private":"contents"}');

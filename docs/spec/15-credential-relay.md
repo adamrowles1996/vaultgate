@@ -23,7 +23,7 @@ any process on any node carrying a listed tag**. Unlike an action or `get_secret
 leaves vaultgate and enters the caller's process memory, and vaultgate cannot see what happens to
 it next. The scope (RELAY-4), the tags (RELAY-3) and the audit trail (RELAY-8) are the controls;
 where another local user on an admitted node must be kept out, so are caller tokens
-(RELAY-22 to RELAY-24). The threat model (T51 to T60) states what they do not cover.
+(RELAY-30 to RELAY-32). The threat model (T51 to T60) states what they do not cover.
 
 ## 15.2 Configuration
 
@@ -212,7 +212,7 @@ for the trusted publisher contract and the explicit log-only migration.
   any list. Enforcement MUST accept a whole-vault global scope
   (`VAULTGATE_RELAY_ALL_ITEMS`): admission still needs a registration.
 
-## 15.7a Caller tokens (RELAY-22 to RELAY-24)
+## 15.7a Caller tokens (RELAY-30 to RELAY-32)
 
 The tailnet names a node, not a process. Where an agent and an unprivileged local user that runs
 untrusted code (a test runner executing a pull request's dependencies) share one node, both reach
@@ -223,11 +223,11 @@ establishes a registration), and it narrows nothing for a caller that holds it.
 
 | Variable                                | Default                                         | Meaning                                                                                                     |
 | --------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `VAULTGATE_RELAY_CALLER_TOKEN_MODE`     | `off`                                           | `off`, `log-only` or `enforce` (RELAY-24).                                                                  |
+| `VAULTGATE_RELAY_CALLER_TOKEN_MODE`     | `off`                                           | `off`, `log-only` or `enforce` (RELAY-32).                                                                  |
 | `VAULTGATE_RELAY_CALLER_TOKENS_FILE`    | `<VAULTGATE_DATA_DIR>/relay-caller-tokens.json` | The store: an absolute path, written only by the relay (and the reset command) by atomic rename, mode 0600. |
 | `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` | `30`                                            | Days after its mint a node's binding lapses and is pruned, from 1 to 3650.                                  |
 
-- **RELAY-22** With the mode `log-only` or `enforce`, `POST /caller-token` MUST exist; with `off`
+- **RELAY-30** With the mode `log-only` or `enforce`, `POST /caller-token` MUST exist; with `off`
   it MUST be an unknown route, exactly as before. The request MUST pass every check of 15.3 and
   15.6 (Origin, Host, `whois`, tag, router, address, rate limit) and the registration check of
   RELAY-19 in its configured mode, and MUST NOT need a caller token itself. A node without a
@@ -244,7 +244,7 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   private file, MUST refuse a symlink, a device or an oversized file, and MUST NOT need a database
   migration. A binding older than the configured lifetime MUST count as absent and MUST be pruned
   on the next write.
-- **RELAY-23** Unless the mode is `off`, every request but `POST /caller-token` MUST be checked
+- **RELAY-31** Unless the mode is `off`, every request but `POST /caller-token` MUST be checked
   after the rate limit and before the registration check: the `X-Vaultgate-Caller-Token` header's
   SHA-256 is compared in constant time with the hash stored for the node's StableID. A node with
   a live binding that presents no token (`caller_token_missing`) or another one
@@ -253,7 +253,7 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   `relay.denied` with that reason before any route runs or the vault is touched, `/mcp/token`
   included. A node that never minted MUST be admitted in every mode, recorded once per process
   as `relay.caller_token_unbound`.
-- **RELAY-24** The mode MUST default to `off`, in which the header is ignored and the store never
+- **RELAY-32** The mode MUST default to `off`, in which the header is ignored and the store never
   read, so admission is exactly what it was. `log-only` MUST admit what `enforce` would refuse,
   recording `relay.caller_token_would_deny` with the reason and logging a warning. Start-up MUST
   validate only the mode's value, so no caller-token setting can stop the service; rolling back is
@@ -265,7 +265,7 @@ establishes a registration), and it narrows nothing for a caller that holds it.
 
 - No writes, no unlock and no vault administration on the relay, ever.
 - No authentication other than the tailnet identity and no OAuth on this listener. The caller
-  token (RELAY-22) is an additional factor bound to a node's StableID, never an identity or a
+  token (RELAY-30) is an additional factor bound to a node's StableID, never an identity or a
   registration on its own: without the node's tailnet identity it admits nothing, and the agent on
   that node holds it, so a leaked token is worth only as much as a foothold on that node.
   `/mcp/token` (RELAY-14) hands out access tokens for the main listener; it is not an OAuth

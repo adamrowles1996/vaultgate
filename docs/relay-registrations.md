@@ -197,7 +197,7 @@ database downgrade.
 
 ## Caller tokens on registered nodes
 
-Caller tokens (spec 15.7a, RELAY-22 to RELAY-24) are a separate,
+Caller tokens (spec 15.7a, RELAY-30 to RELAY-32) are a separate,
 additional factor and do not change anything above. They answer a
 different question: registration decides which **node** may use the
 relay; a caller token decides which **local user on that node** may.

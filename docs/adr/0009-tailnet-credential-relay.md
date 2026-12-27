@@ -74,7 +74,7 @@ the agent as root, and an unprivileged local user that runs a pull request's unt
 test runner and every package it installs) on the same ephemeral node. The tailnet names the node,
 so both reach the relay as the same caller, and no tag, scope or registration can tell them apart.
 
-The relay therefore gains an optional **caller token** (RELAY-22 to RELAY-24):
+The relay therefore gains an optional **caller token** (RELAY-30 to RELAY-32):
 
 - **Bound to the StableID, first come first served.** `POST /caller-token` hands the first asker
   on a node one token and keeps only its hash; every later ask for that StableID is `409`. The
