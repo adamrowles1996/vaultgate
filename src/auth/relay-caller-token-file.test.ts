@@ -79,6 +79,16 @@ describe('relay caller token store at start-up', () => {
     expect(tokens.check('n-agent', undefined, 0)).toBe(LOST);
   });
 
+  it('RELAY-31 leaves no marker for a store path it cannot check, so correcting it is enough', () => {
+    const good = files;
+    writeFileSync(join(directory, 'file'), '');
+    files = { ...good, store: join(directory, 'file', 'tokens.json') };
+    expect(start(false).check('n-agent', undefined, 0)).toBe(LOST);
+    expect(existsSync(good.marker)).toBe(false);
+    files = good;
+    expect(start(false).check('n-agent', undefined, 0)).toBe('unbound');
+  });
+
   it('RELAY-31 takes a marker that is a dangling link for a marker', () => {
     symlinkSync(join(directory, 'nowhere'), files.marker);
     expect(start(false).check('n-agent', undefined, 0)).toBe(LOST);
@@ -101,7 +111,8 @@ describe('relay caller token store at start-up', () => {
     const wasIssued = vi.fn((): boolean => {
       throw new Error('database disk image is malformed');
     });
-    const options = { ttlMs: DAY_MS, wasIssued };
+    const onDoubt = vi.fn();
+    const options = { ttlMs: DAY_MS, wasIssued, onDoubt };
     writeFileSync(files.store, EMPTY);
     expect(fileCallerTokens('enforce', files, options).check('n-agent', undefined, 0)).toBe(
       'unbound',
@@ -112,6 +123,7 @@ describe('relay caller token store at start-up', () => {
     rmSync(files.marker);
     expect(fileCallerTokens('enforce', files, options).check('n-agent', undefined, 0)).toBe(LOST);
     expect(wasIssued).toHaveBeenCalledOnce();
+    expect(onDoubt).toHaveBeenCalledOnce();
     // A doubt lasts until the next start; only an answer is written down.
     expect(readdirSync(directory)).toStrictEqual([]);
     expect(start(false).check('n-agent', undefined, 0)).toBe('unbound');

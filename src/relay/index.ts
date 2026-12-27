@@ -64,6 +64,9 @@ export function createRelay(options: RelayOptions): RelayApp {
       {
         ttlMs: (options.config.callerTokenTtlDays ?? DEFAULT_CALLER_TOKEN_TTL_DAYS) * DAY_MS,
         required: new Set(options.config.callerTokenRequiredNodes.nodes),
+        onDoubt: (error) => {
+          options.logger.warn({ err: error }, 'relay caller token store could not be checked');
+        },
         ...(options.wasCallerTokenIssued !== undefined && {
           wasIssued: options.wasCallerTokenIssued,
         }),

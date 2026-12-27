@@ -47,11 +47,12 @@ safe. Either use SQLite's online backup while running, or copy the file while st
 ### Docker Compose
 
 The image has no `sqlite3` binary, so stop the service for the copy (a few seconds; agents get
-`vault_unavailable` meanwhile):
+`vault_unavailable` meanwhile). `<volume>` is the data volume's name as `docker volume ls` shows it;
+Compose puts the project's name in front, such as `vaultgate_vaultgate-data`:
 
 ```bash
 docker compose stop vaultgate
-docker run --rm -v vaultgate-data:/data -v "$PWD/backups:/backups" alpine \
+docker run --rm -v <volume>:/data -v "$PWD/backups:/backups" alpine \
   sh -c 'cp /data/vaultgate.sqlite* /backups/'
 docker compose start vaultgate
 cp secrets/vaultgate_secret_key backups/
@@ -63,7 +64,7 @@ stop they normally do not.
 Where caller tokens are on, copy their two files as well:
 
 ```bash
-docker run --rm -v vaultgate-data:/data -v "$PWD/backups:/backups" alpine \
+docker run --rm -v <volume>:/data -v "$PWD/backups:/backups" alpine \
   sh -c 'cp -p /data/relay-caller-tokens.json /data/relay-caller-tokens.created /backups/'
 ```
 
@@ -117,7 +118,7 @@ scale the app to zero first and back to one afterwards.
    # Linux
    sudo -u vaultgate sh -c 'umask 077; : > /var/lib/vaultgate/relay-caller-tokens.created'
    # Docker
-   docker run --rm -u 10001 -v vaultgate-data:/data alpine \
+   docker run --rm -u 10001 -v <volume>:/data alpine \
      sh -c 'umask 077; : > /data/relay-caller-tokens.created'
    ```
 

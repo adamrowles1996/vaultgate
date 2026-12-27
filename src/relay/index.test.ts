@@ -198,6 +198,28 @@ describe('createRelay', () => {
     rmSync(directory, { recursive: true });
   });
 
+  it('RELAY-31 logs what it could not check at start-up, and starts', () => {
+    const { logger, lines } = captureLogger();
+    createRelay({
+      config: {
+        ...CONFIG,
+        callerTokenMode: 'enforce',
+        callerTokenFiles: { store: '/nonexistent/tokens.json', marker: '/nonexistent/created' },
+      },
+      listen: LISTEN,
+      vault: relayVault(),
+      requestSync: () => Promise.resolve(ok(undefined)),
+      audit: new RecordingSink(),
+      logger,
+      now: () => 0,
+      peerAddress: () => PEER_ADDRESS,
+      wasCallerTokenIssued: () => {
+        throw new Error('database disk image is malformed');
+      },
+    });
+    expect(JSON.stringify(lines())).toContain('relay caller token store could not be checked');
+  });
+
   it('RELAY-3 refuses every caller when the LocalAPI socket cannot be reached', async () => {
     const response = await relay().request('/status', { headers: { host: RELAY_HOST } });
     expect(response.status).toBe(403);
