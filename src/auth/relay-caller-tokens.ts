@@ -4,8 +4,7 @@
  * StableID; only its SHA-256 is kept. The token is an extra factor on top of
  * the tailnet identity, never an identity of its own and never a
  * registration (RELAY-19). The store is one JSON file, re-read on every
- * check, written only under an exclusive lock by atomic rename, so no
- * database migration is involved and rolling the binary back costs nothing.
+ * check and written under a lock by atomic rename, so there is no migration.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
@@ -18,9 +17,10 @@ import {
   readSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { z } from 'zod';
 
@@ -129,6 +129,7 @@ function readStore(path: string, maxBytes = MAX_BYTES): readonly CallerTokenEntr
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      statSync(dirname(path)); // throws: a missing directory is no store, not an empty one
       return [];
     }
     throw error;

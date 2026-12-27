@@ -1,7 +1,11 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough, Readable, type Writable } from 'node:stream';
 
 import { describe, expect, it } from 'vitest';
 
+import { DAY_MS } from '../auth/relay-caller-tokens.ts';
 import { ok } from '../result.ts';
 import { captureLogger } from '../test-support/logging.ts';
 import {
@@ -61,6 +65,7 @@ function fakeLocalApi(asked: RequestOptions[], stableId?: string): LocalRequestF
 function relay(
   request?: LocalRequestFunction,
   config: RelayConfig = CONFIG,
+  now = 0,
 ): ReturnType<typeof createRelay> {
   return createRelay({
     config,
@@ -69,7 +74,7 @@ function relay(
     requestSync: () => Promise.resolve(ok(undefined)),
     audit: new RecordingSink(),
     logger: captureLogger().logger,
-    now: () => 0,
+    now: () => now,
     peerAddress: () => PEER_ADDRESS,
     ...(request !== undefined && { request }),
   });
@@ -134,6 +139,31 @@ describe('createRelay', () => {
       const response = await app.request('/status', { headers: { host: RELAY_HOST } });
       expect(response.status).toBe(expected);
     }
+  });
+
+  it('RELAY-30 lapses a binding after the configured number of days', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'relay-ttl-'));
+    const config: RelayConfig = {
+      ...CONFIG,
+      callerTokenMode: 'enforce',
+      callerTokensFile: join(directory, 'tokens.json'),
+      callerTokenTtlDays: 2,
+    };
+    const headers = { host: RELAY_HOST };
+    const minted = await relay(fakeLocalApi([], 'nAgent'), config).request('/caller-token', {
+      method: 'POST',
+      headers,
+    });
+    expect(minted.status).toBe(200);
+    for (const [days, expected] of [
+      [1, 403],
+      [2, 200],
+    ] as const) {
+      const later = relay(fakeLocalApi([], 'nAgent'), config, days * DAY_MS);
+      const response = await later.request('/status', { headers });
+      expect(response.status).toBe(expected);
+    }
+    rmSync(directory, { recursive: true });
   });
 
   it('RELAY-3 refuses every caller when the LocalAPI socket cannot be reached', async () => {

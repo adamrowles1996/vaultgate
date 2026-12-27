@@ -163,6 +163,17 @@ describe('relay caller token store', () => {
     expect(store.check('n-live', undefined, NOW)).toBe('caller_token_missing');
   });
 
+  it('RELAY-31 reads a missing file as empty, but a missing directory as unavailable', () => {
+    const folder = join(directory, 'data');
+    mkdirSync(folder);
+    const store = fileCallerTokens('enforce', join(folder, 'tokens.json'), { ttlMs: DAY_MS });
+    expect(store.check('n-agent', undefined, 0)).toBe('unbound');
+    store.mint('n-agent', 'agent', 0);
+    expect(store.check('n-agent', undefined, 1)).toBe('caller_token_missing');
+    rmSync(folder, { recursive: true });
+    expect(store.check('n-agent', undefined, 1)).toBe('caller_token_store_unavailable');
+  });
+
   it('RELAY-31 reports a corrupt, duplicated, oversized, linked or missing store as unavailable', () => {
     const target = join(directory, 'real.json');
     writeFileSync(target, JSON.stringify({ version: 1, tokens: [entry('n-agent')] }));

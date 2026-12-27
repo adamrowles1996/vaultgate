@@ -80,6 +80,7 @@ const TOKENS: readonly (readonly [name: string, prefix: string, body: string])[]
   ['vaultgate code', 'vg_ac_', filler(43)],
   ['vaultgate access', 'vg_at_', filler(43)],
   ['vaultgate refresh', 'vg_rt_', filler(43)],
+  ['vaultgate relay caller', 'vg_rc_', filler(43)],
   ['JSON Web Token', 'eyJ', JWT.slice(3)],
 ];
 

@@ -178,6 +178,17 @@ describe('relay caller tokens', () => {
     ]);
   });
 
+  it('RELAY-31 checks the token before the registration', async () => {
+    await mintedToken(harness('enforce'));
+    const target = harness('enforce', {
+      registrations: { mode: 'enforce', find: () => ({ problem: 'unregistered' }) },
+    });
+    expect(await relayStatus(target, '/status')).toBe(403);
+    expect(actions(target, 'relay.denied')).toStrictEqual([
+      expect.objectContaining({ details: { reason: 'caller_token_missing', node: PEER.node } }),
+    ]);
+  });
+
   it('RELAY-31 issues no /mcp token to another local user of a bound node', async () => {
     const issue = vi.fn(() => ({ clientId: 'client', tokenId: 'prefix', token: {} }));
     const target = harness('enforce', { issueMcpToken: issue });

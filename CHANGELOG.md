@@ -25,7 +25,8 @@ All notable changes to this project are documented here. The format follows
   present their caller token. A listed node without the right token is refused `403` in `log-only`
   as well as `enforce`, its binding does not lapse, and it cannot mint while it is listed. Empty by
   default, which changes nothing; ignored with a start-up warning while the mode is `off`.
-- The repository's gitleaks rule also recognises `vg_rc_` caller tokens.
+- The repository's gitleaks rule and the metadata tools' token list (MCP-18) also recognise
+  `vg_rc_` caller tokens.
 
 ### Fixed
 

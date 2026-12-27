@@ -249,15 +249,17 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   after the rate limit and before the registration check: the `X-Vaultgate-Caller-Token` header's
   SHA-256 is compared in constant time with the hash stored for the node's StableID. A node with
   a live binding that presents no token (`caller_token_missing`) or another one
-  (`caller_token_invalid`), and any node while the store cannot be read
-  (`caller_token_store_unavailable`), MUST in `enforce` be refused `403` and recorded as
+  (`caller_token_invalid`), and any node with a StableID while the store or its directory cannot be
+  read (`caller_token_store_unavailable`), MUST in `enforce` be refused `403` and recorded as
   `relay.denied` with that reason before any route runs or the vault is touched, `/mcp/token`
-  included. A node that never minted MUST be admitted in every mode, recorded once per process
-  as `relay.caller_token_unbound`.
+  included. A node that never minted, or that has no StableID, MUST be admitted in every mode and
+  recorded as `relay.caller_token_unbound` once, not on every request. A store file that does not
+  exist yet is empty.
 - **RELAY-32** The mode MUST default to `off`, in which the header is ignored and the store never
   read, so admission is exactly what it was. `log-only` MUST admit what `enforce` would refuse,
   recording `relay.caller_token_would_deny` with the reason and logging a warning. Start-up MUST
-  validate only the mode's value, so no caller-token setting can stop the service; rolling back is
+  check each caller-token setting's own value, as it does every other setting's, and MUST NOT add a
+  rule that ties one to another or to the state of the store; rolling back is
   setting the mode to `off` and restarting. `vaultgate relay reset-caller-token <StableID>` MUST
   remove that one binding and nothing else. A future mode that also refuses unbound nodes is an
   extension of this requirement, not part of it.
