@@ -57,7 +57,10 @@ export function createRelay(options: RelayOptions): RelayApp {
     callerTokens: fileCallerTokens(
       options.config.callerTokenMode ?? 'off',
       options.config.callerTokensFile,
-      { ttlMs: (options.config.callerTokenTtlDays ?? DEFAULT_CALLER_TOKEN_TTL_DAYS) * DAY_MS },
+      {
+        ttlMs: (options.config.callerTokenTtlDays ?? DEFAULT_CALLER_TOKEN_TTL_DAYS) * DAY_MS,
+        required: new Set(options.config.callerTokenRequiredNodes.nodes),
+      },
     ),
     listen: options.listen,
     tags: options.config.tags,

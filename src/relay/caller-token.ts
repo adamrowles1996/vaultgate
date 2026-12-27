@@ -5,7 +5,8 @@
  * out. `POST /caller-token` hands the node's first asker its token once;
  * every other request is checked against it after the rate limit and before
  * the registration check. Mode `off` is the relay as it was: the header is
- * ignored, the store never read and the route unknown.
+ * ignored, the store never read and the route unknown. A node the operator
+ * lists (RELAY-33) must always present its token, in either other mode.
  */
 import { failure, FORBIDDEN, type RelayReply, success } from './responses.ts';
 
@@ -70,15 +71,23 @@ export function createCallerTokenGate(dependencies: CallerTokenDependencies): Ca
 
   return {
     problem(context, peer, address) {
-      if (callerTokens.mode === 'off' || isMintRequest(context)) {
+      if (callerTokens.mode === 'off') {
         return;
+      }
+      const isRequired = peer.nodeId !== undefined && callerTokens.required.has(peer.nodeId);
+      if (isMintRequest(context)) {
+        // RELAY-33: a listed node's token is replaced by the operator, never over the network.
+        return isRequired ? 'caller_token_mint_closed' : undefined;
       }
       const presented = context.req.header(CALLER_TOKEN_HEADER);
       const verdict = callerTokens.check(peer.nodeId, presented, dependencies.now());
       if (verdict === 'match') {
         return;
       }
-      // RELAY-32: a future `require` mode would refuse an unbound node here; today none does.
+      if (isRequired) {
+        return verdict === 'unbound' ? 'caller_token_required' : verdict;
+      }
+      // RELAY-32: a future `require` mode would refuse every unbound node here; today none does.
       if (verdict === 'unbound') {
         noteUnbound(peer, address);
         return;

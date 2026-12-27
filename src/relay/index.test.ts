@@ -29,12 +29,13 @@ const CONFIG: RelayConfig = {
   allItems: false,
   tailscaleSocket: '/nonexistent/vaultgate-test/tailscaled.sock',
   mcpClient: undefined,
+  callerTokenRequiredNodes: { nodes: [], malformed: [] },
 };
 
 /**
 A LocalAPI that names every caller a tagged sandbox node, recording what it was asked.
 */
-function fakeLocalApi(asked: RequestOptions[]): LocalRequestFunction {
+function fakeLocalApi(asked: RequestOptions[], stableId?: string): LocalRequestFunction {
   return (options, callback): Writable => {
     asked.push(options);
     const outgoing = new PassThrough();
@@ -43,6 +44,7 @@ function fakeLocalApi(asked: RequestOptions[]): LocalRequestFunction {
         JSON.stringify({
           Node: {
             Name: 'sandbox-1.example.ts.net.',
+            ...(stableId !== undefined && { StableID: stableId }),
             Tags: ['tag:sandbox'],
             Addresses: [`${PEER_ADDRESS}/32`],
             AllowedIPs: [`${PEER_ADDRESS}/32`],
@@ -115,6 +117,23 @@ describe('createRelay', () => {
     const unbound = relay(fakeLocalApi([]), { ...CONFIG, callerTokenMode: 'log-only' });
     const status = await unbound.request('/status', { headers: { host: RELAY_HOST } });
     expect(status.status).toBe(200);
+  });
+
+  it('RELAY-33 asks the configured nodes, and only those, for their caller token', async () => {
+    const config: RelayConfig = {
+      ...CONFIG,
+      callerTokenMode: 'log-only',
+      callerTokensFile: '/nonexistent/vaultgate-test/caller-tokens.json',
+      callerTokenRequiredNodes: { nodes: ['nListed'], malformed: [] },
+    };
+    for (const [stableId, expected] of [
+      ['nListed', 403],
+      ['nOther', 200],
+    ] as const) {
+      const app = relay(fakeLocalApi([], stableId), config);
+      const response = await app.request('/status', { headers: { host: RELAY_HOST } });
+      expect(response.status).toBe(expected);
+    }
   });
 
   it('RELAY-3 refuses every caller when the LocalAPI socket cannot be reached', async () => {

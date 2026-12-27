@@ -82,7 +82,12 @@ describe('relay caller tokens', () => {
   }
 
   it('RELAY-32 off ignores the header, never reads the store and keeps /caller-token unknown', async () => {
-    const store: RelayCallerTokens = { mode: 'off', check: vi.fn(), mint: vi.fn() };
+    const store: RelayCallerTokens = {
+      mode: 'off',
+      required: new Set(),
+      check: vi.fn(),
+      mint: vi.fn(),
+    };
     const target = relayHarness({ callerTokens: store });
     expect(await relayStatus(target, PASSWORD_PATH, { [HEADER]: 'vg_rc_wrong' })).toBe(200);
     const route = await post(target, '/caller-token');
@@ -237,7 +242,12 @@ describe('relay caller tokens', () => {
   it('RELAY-31 remembers a bounded number of unbound nodes, starting afresh when full', () => {
     const audit = { record: vi.fn() };
     const gate = createCallerTokenGate({
-      callerTokens: { mode: 'log-only', check: () => 'unbound', mint: vi.fn() },
+      callerTokens: {
+        mode: 'log-only',
+        required: new Set(),
+        check: () => 'unbound',
+        mint: vi.fn(),
+      },
       audit,
       logger: captureLogger().logger,
       now: () => 0,

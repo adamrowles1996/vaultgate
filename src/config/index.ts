@@ -100,6 +100,7 @@ function toRelayConfig(data: ParsedEnvironment): RelayConfig {
       data.VAULTGATE_RELAY_CALLER_TOKENS_FILE ??
       join(data.VAULTGATE_DATA_DIR, CALLER_TOKENS_FILE_NAME),
     callerTokenTtlDays: data.VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS,
+    callerTokenRequiredNodes: data.VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES,
     listen: data.VAULTGATE_RELAY_LISTEN,
     tags: data.VAULTGATE_RELAY_TAGS,
     collections: data.VAULTGATE_RELAY_COLLECTIONS,

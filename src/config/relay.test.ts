@@ -10,6 +10,7 @@ const REQUIRED = {
   VAULTGATE_SECRET_KEY: Buffer.alloc(32, 1).toString('base64'),
 };
 
+const REQUIRED_NODES = 'VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES';
 const COLLECTION = '5D0C7A1E-0000-4000-8000-00000000C001';
 const ITEM = '0f6b2d3c-0000-4000-8000-000000000002';
 
@@ -56,6 +57,7 @@ describe('relay configuration', () => {
       callerTokenMode: 'off',
       callerTokensFile: 'data/relay-caller-tokens.json',
       callerTokenTtlDays: 30,
+      callerTokenRequiredNodes: { nodes: [], malformed: [] },
       listen: undefined,
       tags: [],
       collections: [],
@@ -80,6 +82,7 @@ describe('relay configuration', () => {
       callerTokenMode: 'off',
       callerTokensFile: 'data/relay-caller-tokens.json',
       callerTokenTtlDays: 30,
+      callerTokenRequiredNodes: { nodes: [], malformed: [] },
       listen: { host: '100.64.0.10', port: 8087 },
       tags: ['tag:sandbox', 'tag:ci'],
       collections: [COLLECTION.toLowerCase()],
@@ -230,5 +233,40 @@ describe('relay caller token configuration', () => {
       callerTokensFile: '/trusted/caller-tokens.json',
       callerTokenTtlDays: 7,
     });
+  });
+
+  it('RELAY-33 lists no node by default, and an empty value is the same as none', () => {
+    const none = { nodes: [], malformed: [] };
+    for (const environment of [ENABLED, { ...ENABLED, [REQUIRED_NODES]: ' , ' }]) {
+      const loaded = unwrapOk(loadConfig(environment));
+      expect(loaded.config.relay.callerTokenRequiredNodes).toStrictEqual(none);
+      expect(loaded.warnings).toStrictEqual([]);
+    }
+  });
+
+  it('RELAY-33 keeps the valid entries and names a malformed one only by its position', () => {
+    const loaded = unwrapOk(
+      loadConfig({
+        ...ENABLED,
+        VAULTGATE_RELAY_CALLER_TOKEN_MODE: 'log-only',
+        [REQUIRED_NODES]: 'nAbC123CNTRL, vg_rc_pasted secret,,nDeF456CNTRL,nAbC123CNTRL',
+      }),
+    );
+    expect(loaded.config.relay.callerTokenRequiredNodes).toStrictEqual({
+      nodes: ['nAbC123CNTRL', 'nDeF456CNTRL'],
+      malformed: [2],
+    });
+    expect(loaded.warnings).toStrictEqual([
+      `${REQUIRED_NODES}: entry 2 is not a Tailscale StableID and is ignored`,
+    ]);
+  });
+
+  it('RELAY-33 warns that the list has no effect in mode off, and stays quiet with no relay', () => {
+    const listed = { [REQUIRED_NODES]: 'nAbC123CNTRL' };
+    expect(unwrapOk(loadConfig({ ...ENABLED, ...listed })).warnings).toStrictEqual([
+      `${REQUIRED_NODES} is ignored while VAULTGATE_RELAY_CALLER_TOKEN_MODE is off`,
+    ]);
+    const silent = unwrapOk(loadConfig({ ...REQUIRED, ...listed }));
+    expect(silent.warnings.filter((warning) => warning.includes('RELAY'))).toStrictEqual([]);
   });
 });

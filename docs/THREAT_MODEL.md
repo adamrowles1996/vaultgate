@@ -257,3 +257,6 @@ With the credential relay:
   A node that never minted is still admitted in every mode, and a binding lapses after
   `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS`, after which the next mint wins again. A full store
   leaves new nodes unbound; an unreadable one refuses every node in `enforce` until it is fixed.
+  A node listed in `VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES` is never admitted unbound, its
+  binding does not lapse and it cannot mint (RELAY-33). The list names StableIDs, so a node that
+  joins the tailnet again as a new one is no longer listed until the operator adds its new id.

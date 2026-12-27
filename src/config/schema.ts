@@ -18,6 +18,7 @@ import {
   relayIdsSchema,
   relayListenSchema,
   relayMcpClientSchema,
+  relayRequiredNodesSchema,
   relayTagsSchema,
 } from './relay.ts';
 
@@ -97,9 +98,10 @@ const baseEnvironmentSchema = z.object({
   VAULTGATE_RELAY_MCP_CLIENT: relayMcpClientSchema,
   VAULTGATE_RELAY_REGISTRATION_MODE: z.enum(['log-only', 'enforce']).default('enforce'),
   VAULTGATE_RELAY_REGISTRATIONS_FILE: z.string().startsWith('/').optional(),
-  // RELAY-30 to RELAY-32: per-node caller tokens, off by default; no cross-field rule.
+  // RELAY-30 to RELAY-33: per-node caller tokens, off by default; no cross-field rule.
   VAULTGATE_RELAY_CALLER_TOKEN_MODE: z.enum(CALLER_TOKEN_MODES).default('off'),
   VAULTGATE_RELAY_CALLER_TOKENS_FILE: z.string().startsWith('/').optional(),
+  VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES: relayRequiredNodesSchema,
   VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS: z.coerce
     .number()
     .int()

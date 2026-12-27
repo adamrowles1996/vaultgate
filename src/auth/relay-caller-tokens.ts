@@ -82,6 +82,8 @@ export type MintResult =
 
 export interface RelayCallerTokens {
   readonly mode: CallerTokenMode;
+  // RELAY-33: StableIDs that must always present their token.
+  readonly required: ReadonlySet<string>;
   readonly check: (
     nodeId: string | undefined,
     presented: string | undefined,
@@ -95,6 +97,8 @@ export interface CallerTokenOptions {
   How long after its mint a binding counts; older entries are treated as absent and pruned.
   */
   readonly ttlMs: number;
+  // RELAY-33: StableIDs whose bindings never lapse; none unless configured.
+  readonly required?: ReadonlySet<string>;
   /**
   Source of randomness; injected so tests are deterministic.
   */
@@ -142,8 +146,10 @@ function readStore(path: string, maxBytes = MAX_BYTES): readonly CallerTokenEntr
   }
 }
 
-function isLive(entry: CallerTokenEntry, now: number, ttlMs: number): boolean {
-  return now - entry.mintedAt < ttlMs;
+type Settings = Required<CallerTokenOptions>;
+
+function isLive(entry: CallerTokenEntry, now: number, options: Settings): boolean {
+  return options.required.has(entry.nodeId) || now - entry.mintedAt < options.ttlMs;
 }
 
 /**
@@ -188,11 +194,10 @@ function mintUnderLock(
   path: string,
   lock: string,
   entry: Omit<CallerTokenEntry, 'tokenHash'>,
-  options: Required<CallerTokenOptions>,
+  options: Settings,
 ): MintResult {
-  const live = readStore(path, options.maxBytes).filter((each) =>
-    isLive(each, entry.mintedAt, options.ttlMs),
-  );
+  const stored = readStore(path, options.maxBytes);
+  const live = stored.filter((each) => isLive(each, entry.mintedAt, options));
   if (live.some((each) => each.nodeId === entry.nodeId)) {
     return { problem: 'already_minted' };
   }
@@ -235,13 +240,15 @@ export function fileCallerTokens(
   path: string | undefined,
   options: CallerTokenOptions,
 ): RelayCallerTokens {
-  const settings: Required<CallerTokenOptions> = {
+  const settings: Settings = {
     ttlMs: options.ttlMs,
+    required: options.required ?? new Set(),
     random: options.random ?? randomBytes,
     maxBytes: options.maxBytes ?? MAX_BYTES,
   };
   return {
     mode,
+    required: settings.required,
     check(nodeId, presented, now) {
       if (nodeId === undefined) {
         return 'unbound';
@@ -252,7 +259,7 @@ export function fileCallerTokens(
           return 'caller_token_store_unavailable';
         }
         entry = readStore(path, settings.maxBytes).find(
-          (each) => each.nodeId === nodeId && isLive(each, now, settings.ttlMs),
+          (each) => each.nodeId === nodeId && isLive(each, now, settings),
         );
       } catch {
         return 'caller_token_store_unavailable';

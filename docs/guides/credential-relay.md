@@ -142,7 +142,7 @@ client with only the grants your sandboxes need is the narrowest choice.
 The relay knows nodes, not processes. When a sandbox runs your agent as one Unix user and
 untrusted code (a pull request's test runner and every package it installs) as another, both
 reach the relay as the same node. A caller token keeps the second out without narrowing the
-first (spec 15.7a, RELAY-30 to RELAY-32).
+first (spec 15.7a, RELAY-30 to RELAY-33).
 
 ```sh
 VAULTGATE_RELAY_CALLER_TOKEN_MODE=off            # off | log-only | enforce
@@ -189,6 +189,28 @@ The next mint for that node then succeeds. Bindings older than
 `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` lapse on their own. What a caller token cannot do: code
 running as the agent's own user can read its copy, root on the node defeats it, and whatever runs
 before the agent's mint wins it (threat model T60).
+
+### Nodes that must always present a token
+
+A long-lived node whose programs all send the token can be listed, so that the relay never serves
+it without one (RELAY-33):
+
+```sh
+VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES=<StableID>,<StableID>
+```
+
+The list applies in `log-only` as well as `enforce`, and only to the nodes on it. A listed node's
+token does not lapse, and `POST /caller-token` is refused for it, so do this in order:
+
+1. With the node not yet listed, mint its token and give it to every program that calls the relay.
+2. Wait until `relay.caller_token_would_deny` stops appearing for the node.
+3. Add its StableID to the list and restart. Watch `relay.denied` for `caller_token_missing`,
+   `caller_token_invalid`, `caller_token_required` (no token on record) and
+   `caller_token_mint_closed`.
+
+To replace a listed node's token, take the node off the list and restart, reset its binding, mint
+again, then put it back. To undo the listing, empty the list and restart. A node that joins the
+tailnet again gets a new StableID, which has to be listed in place of the old one.
 
 ## Operating it
 

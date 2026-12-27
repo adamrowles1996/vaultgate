@@ -15,6 +15,14 @@ export interface RelayListen {
   readonly port: number;
 }
 
+/**
+RELAY-33: the StableIDs listed, and the 1-based positions of entries that are not one.
+*/
+export interface RequiredNodes {
+  readonly nodes: readonly string[];
+  readonly malformed: readonly number[];
+}
+
 export interface RelayConfig {
   /**
   RELAY-19: default deny; log-only is an explicit migration setting.
@@ -33,6 +41,10 @@ export interface RelayConfig {
   RELAY-30: days after its mint a node's binding lapses and is pruned.
   */
   readonly callerTokenTtlDays?: number;
+  /**
+  RELAY-33: the nodes that must always present their caller token.
+  */
+  readonly callerTokenRequiredNodes: RequiredNodes;
   /**
   Where the relay listens; `undefined` means it is off.
   */
@@ -83,6 +95,7 @@ const MAX_PORT = 65_535;
 const UNSPECIFIED = new Set(['0.0.0.0', '::']);
 const TAG = /^tag:[a-z0-9][a-z0-9-]*$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STABLE_ID = /^[\w-]{1,128}$/;
 const PORT = /^\d{1,5}$/;
 const SHAPE = 'must be an IP address and a port, such as 100.64.0.10:8087';
 
@@ -182,11 +195,44 @@ export const relayTagsSchema = listSchema(TAG, 'a Tailscale tag such as tag:serv
 export const relayIdsSchema = listSchema(UUID, 'a vault id (a UUID)');
 
 /**
-RELAY-12: the start-up warning a whole-vault scope earns, so nobody turns it on unseen.
+RELAY-33: a malformed entry is set aside, not refused, so the list can never stop start-up.
+*/
+export const relayRequiredNodesSchema: z.ZodType<RequiredNodes, string | undefined> = z
+  .string()
+  .default('')
+  .transform((text) => {
+    const entries = text.split(',').map((entry) => entry.trim());
+    return {
+      nodes: [...new Set(entries.filter((entry) => STABLE_ID.test(entry)))],
+      malformed: entries.flatMap((entry, index) =>
+        entry.length === 0 || STABLE_ID.test(entry) ? [] : [index + 1],
+      ),
+    };
+  });
+
+function requiredNodesWarnings(relay: RelayConfig): readonly string[] {
+  const { nodes, malformed } = relay.callerTokenRequiredNodes;
+  const name = 'VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES';
+  return [
+    ...malformed.map(
+      (position) => `${name}: entry ${String(position)} is not a Tailscale StableID and is ignored`,
+    ),
+    ...(nodes.length > 0 && relay.callerTokenMode === 'off'
+      ? [`${name} is ignored while VAULTGATE_RELAY_CALLER_TOKEN_MODE is off`]
+      : []),
+  ];
+}
+
+/**
+RELAY-12, RELAY-33: what an operator should not turn on, or leave without effect, unseen.
 */
 export function relayWarnings(relay: RelayConfig): readonly string[] {
-  if (relay.listen === undefined || !relay.allItems) {
+  if (relay.listen === undefined) {
     return [];
+  }
+  const warnings = requiredNodesWarnings(relay);
+  if (!relay.allItems) {
+    return warnings;
   }
   // RELAY-22: under enforcement only a registered node reaches the vault.
   const audience =
@@ -196,5 +242,6 @@ export function relayWarnings(relay: RelayConfig): readonly string[] {
   return [
     'VAULTGATE_RELAY_ALL_ITEMS is true: the credential relay answers every login and secure ' +
       `note in the vault to ${audience}`,
+    ...warnings,
   ];
 }

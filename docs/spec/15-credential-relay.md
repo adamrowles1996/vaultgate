@@ -23,7 +23,7 @@ any process on any node carrying a listed tag**. Unlike an action or `get_secret
 leaves vaultgate and enters the caller's process memory, and vaultgate cannot see what happens to
 it next. The scope (RELAY-4), the tags (RELAY-3) and the audit trail (RELAY-8) are the controls;
 where another local user on an admitted node must be kept out, so are caller tokens
-(RELAY-30 to RELAY-32). The threat model (T51 to T60) states what they do not cover.
+(RELAY-30 to RELAY-33). The threat model (T51 to T60) states what they do not cover.
 
 ## 15.2 Configuration
 
@@ -212,7 +212,7 @@ for the trusted publisher contract and the explicit log-only migration.
   any list. Enforcement MUST accept a whole-vault global scope
   (`VAULTGATE_RELAY_ALL_ITEMS`): admission still needs a registration.
 
-## 15.7a Caller tokens (RELAY-30 to RELAY-32)
+## 15.7a Caller tokens (RELAY-30 to RELAY-33)
 
 The tailnet names a node, not a process. Where an agent and an unprivileged local user that runs
 untrusted code (a test runner executing a pull request's dependencies) share one node, both reach
@@ -221,11 +221,12 @@ StableID: the agent asks for it first, keeps it from the other user, and present
 request. It is not an identity, it is not a registration (RELAY-19 still holds: no header
 establishes a registration), and it narrows nothing for a caller that holds it.
 
-| Variable                                | Default                                         | Meaning                                                                                                     |
-| --------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `VAULTGATE_RELAY_CALLER_TOKEN_MODE`     | `off`                                           | `off`, `log-only` or `enforce` (RELAY-32).                                                                  |
-| `VAULTGATE_RELAY_CALLER_TOKENS_FILE`    | `<VAULTGATE_DATA_DIR>/relay-caller-tokens.json` | The store: an absolute path, written only by the relay (and the reset command) by atomic rename, mode 0600. |
-| `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` | `30`                                            | Days after its mint a node's binding lapses and is pruned, from 1 to 3650.                                  |
+| Variable                                      | Default                                         | Meaning                                                                                                     |
+| --------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `VAULTGATE_RELAY_CALLER_TOKEN_MODE`           | `off`                                           | `off`, `log-only` or `enforce` (RELAY-32).                                                                  |
+| `VAULTGATE_RELAY_CALLER_TOKENS_FILE`          | `<VAULTGATE_DATA_DIR>/relay-caller-tokens.json` | The store: an absolute path, written only by the relay (and the reset command) by atomic rename, mode 0600. |
+| `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS`       | `30`                                            | Days after its mint a node's binding lapses and is pruned, from 1 to 3650.                                  |
+| `VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES` | empty                                           | Comma-separated StableIDs of nodes that must always present their token (RELAY-33).                         |
 
 - **RELAY-30** With the mode `log-only` or `enforce`, `POST /caller-token` MUST exist; with `off`
   it MUST be an unknown route, exactly as before. The request MUST pass every check of 15.3 and
@@ -260,6 +261,17 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   setting the mode to `off` and restarting. `vaultgate relay reset-caller-token <StableID>` MUST
   remove that one binding and nothing else. A future mode that also refuses unbound nodes is an
   extension of this requirement, not part of it.
+- **RELAY-33** `VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES` MAY list the StableIDs of nodes that
+  must always present their token. An empty list MUST change nothing, and a node that is not listed
+  MUST be treated exactly as RELAY-30 to RELAY-32 say. In `log-only` and in `enforce` alike, every
+  request from a listed node MUST carry its token: any verdict of RELAY-31 but a match, and a node
+  with no token on record (`caller_token_required`), MUST be refused `403` and recorded as
+  `relay.denied` before any route runs or the vault is touched. `POST /caller-token` from a listed
+  node MUST be refused `403` with the reason `caller_token_mint_closed` and change nothing, so a
+  listed node mints before it is listed. A listed node's binding MUST NOT lapse and MUST NOT be
+  pruned while it is listed. With the mode `off` the list MUST be ignored and start-up MUST warn
+  that it is. An entry that is not a StableID MUST be ignored with a start-up warning that gives
+  its position and never its text; the other entries still apply.
 
 ## 15.8 Non-goals
 
