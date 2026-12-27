@@ -159,7 +159,7 @@ join this surface only on a deployment that enables the layer, for tokens with a
   | HubSpot      | `pat-eu1-`, `pat-na1-` + a UUID                                                                                                                |
   | Shopify      | `shpat_`, `shppa_` + 20                                                                                                                        |
   | Registries   | `npm_` + 36; `pypi-` + 50; `hf_` + 34; `dckr_pat_` + 27                                                                                        |
-  | vaultgate    | `vg_ac_`, `vg_at_`, `vg_rt_` + 43                                                                                                              |
+  | vaultgate    | `vg_ac_`, `vg_at_`, `vg_rc_`, `vg_rt_` + 43                                                                                                    |
   | Any (signed) | A JSON Web Token: three parts, the first two starting `eyJ`, the first decoding to a JSON object with a string `alg`, the signature 16 or more |
 
 - **MCP-10** Tool inputs that may contain a secret (`update_item.password` and the values in

@@ -21,7 +21,8 @@ All notable changes to this project are documented here. The format follows
   `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` (default 30), and the operator command
   `vaultgate relay reset-caller-token <StableID>`. No database migration: rolling back is the mode
   set to `off`. ADR 0009 amended (2026-12-16); threat model T60.
-- The repository's gitleaks rule also recognises `vg_rc_` caller tokens.
+- The repository's gitleaks rule and the metadata tools' token list (MCP-18) also recognise
+  `vg_rc_` caller tokens.
 
 ### Fixed
 

@@ -185,6 +185,10 @@ own user, so the rewritten store stays readable by the service:
 node dist/cli.js relay reset-caller-token <StableID>
 ```
 
+If a mint keeps answering `503` and the reset command keeps failing, a process that stopped halfway
+may have left `<store>.lock` behind: check that nothing is using it, then remove that directory.
+Nodes that already hold a token are not affected.
+
 The next mint for that node then succeeds. Bindings older than
 `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` lapse on their own. What a caller token cannot do: code
 running as the agent's own user can read its copy, root on the node defeats it, and whatever runs

@@ -1,7 +1,11 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough, Readable, type Writable } from 'node:stream';
 
 import { describe, expect, it } from 'vitest';
 
+import { DAY_MS } from '../auth/relay-caller-tokens.ts';
 import { ok } from '../result.ts';
 import { captureLogger } from '../test-support/logging.ts';
 import {
@@ -34,7 +38,7 @@ const CONFIG: RelayConfig = {
 /**
 A LocalAPI that names every caller a tagged sandbox node, recording what it was asked.
 */
-function fakeLocalApi(asked: RequestOptions[]): LocalRequestFunction {
+function fakeLocalApi(asked: RequestOptions[], stableId?: string): LocalRequestFunction {
   return (options, callback): Writable => {
     asked.push(options);
     const outgoing = new PassThrough();
@@ -43,6 +47,7 @@ function fakeLocalApi(asked: RequestOptions[]): LocalRequestFunction {
         JSON.stringify({
           Node: {
             Name: 'sandbox-1.example.ts.net.',
+            ...(stableId !== undefined && { StableID: stableId }),
             Tags: ['tag:sandbox'],
             Addresses: [`${PEER_ADDRESS}/32`],
             AllowedIPs: [`${PEER_ADDRESS}/32`],
@@ -59,6 +64,7 @@ function fakeLocalApi(asked: RequestOptions[]): LocalRequestFunction {
 function relay(
   request?: LocalRequestFunction,
   config: RelayConfig = CONFIG,
+  now = 0,
 ): ReturnType<typeof createRelay> {
   return createRelay({
     config,
@@ -67,7 +73,7 @@ function relay(
     requestSync: () => Promise.resolve(ok(undefined)),
     audit: new RecordingSink(),
     logger: captureLogger().logger,
-    now: () => 0,
+    now: () => now,
     peerAddress: () => PEER_ADDRESS,
     ...(request !== undefined && { request }),
   });
@@ -115,6 +121,31 @@ describe('createRelay', () => {
     const unbound = relay(fakeLocalApi([]), { ...CONFIG, callerTokenMode: 'log-only' });
     const status = await unbound.request('/status', { headers: { host: RELAY_HOST } });
     expect(status.status).toBe(200);
+  });
+
+  it('RELAY-30 lapses a binding after the configured number of days', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'relay-ttl-'));
+    const config: RelayConfig = {
+      ...CONFIG,
+      callerTokenMode: 'enforce',
+      callerTokensFile: join(directory, 'tokens.json'),
+      callerTokenTtlDays: 2,
+    };
+    const headers = { host: RELAY_HOST };
+    const minted = await relay(fakeLocalApi([], 'nAgent'), config).request('/caller-token', {
+      method: 'POST',
+      headers,
+    });
+    expect(minted.status).toBe(200);
+    for (const [days, expected] of [
+      [1, 403],
+      [2, 200],
+    ] as const) {
+      const later = relay(fakeLocalApi([], 'nAgent'), config, days * DAY_MS);
+      const response = await later.request('/status', { headers });
+      expect(response.status).toBe(expected);
+    }
+    rmSync(directory, { recursive: true });
   });
 
   it('RELAY-3 refuses every caller when the LocalAPI socket cannot be reached', async () => {

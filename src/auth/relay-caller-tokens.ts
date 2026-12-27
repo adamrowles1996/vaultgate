@@ -18,9 +18,10 @@ import {
   readSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { z } from 'zod';
 
@@ -125,6 +126,7 @@ function readStore(path: string, maxBytes = MAX_BYTES): readonly CallerTokenEntr
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      statSync(dirname(path)); // throws: a missing directory is no store, not an empty one
       return [];
     }
     throw error;
