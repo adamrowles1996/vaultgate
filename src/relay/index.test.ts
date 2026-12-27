@@ -66,6 +66,7 @@ function relay(
   request?: LocalRequestFunction,
   config: RelayConfig = CONFIG,
   now = 0,
+  wasCallerTokenIssued?: () => boolean,
 ): ReturnType<typeof createRelay> {
   return createRelay({
     config,
@@ -77,6 +78,7 @@ function relay(
     now: () => now,
     peerAddress: () => PEER_ADDRESS,
     ...(request !== undefined && { request }),
+    ...(wasCallerTokenIssued !== undefined && { wasCallerTokenIssued }),
   });
 }
 
@@ -170,6 +172,27 @@ describe('createRelay', () => {
     ] as const) {
       const later = relay(fakeLocalApi([], 'nAgent'), config, days * DAY_MS);
       const response = await later.request('/status', { headers });
+      expect(response.status).toBe(expected);
+    }
+    rmSync(directory, { recursive: true });
+  });
+
+  it('RELAY-31 refuses a node when a token is on record as issued but the store is gone', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'relay-restored-'));
+    const config: RelayConfig = {
+      ...CONFIG,
+      callerTokenMode: 'enforce',
+      callerTokenFiles: {
+        store: join(directory, 'tokens.json'),
+        marker: join(directory, 'tokens.created'),
+      },
+    };
+    for (const [issued, expected] of [
+      [false, 200],
+      [true, 403],
+    ] as const) {
+      const target = relay(fakeLocalApi([], 'nAgent'), config, 0, () => issued);
+      const response = await target.request('/status', { headers: { host: RELAY_HOST } });
       expect(response.status).toBe(expected);
     }
     rmSync(directory, { recursive: true });

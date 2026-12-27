@@ -17,6 +17,7 @@ import {
   readStore,
   replaceStore,
   serialise,
+  settleMarker,
   underLock,
 } from './relay-caller-token-file.ts';
 
@@ -83,13 +84,17 @@ export interface CallerTokenOptions {
   The largest store file read or written; 4 MiB unless a test lowers it.
   */
   readonly maxBytes?: number;
+  /**
+  RELAY-31: whether a token is on record as issued; asked once, and never while the mode is off.
+  */
+  readonly wasIssued?: () => boolean;
 }
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-type Settings = Required<CallerTokenOptions>;
+type Settings = Required<Omit<CallerTokenOptions, 'wasIssued'>>;
 
 function isLive(entry: CallerTokenEntry, now: number, options: Settings): boolean {
   return options.required.has(entry.nodeId) || now - entry.mintedAt < options.ttlMs;
@@ -138,13 +143,17 @@ function verdictFor(
 }
 
 /**
-RELAY-30, RELAY-31: the file-backed store; `files` undefined means the store is unavailable.
+RELAY-30, RELAY-31: the file-backed store; `paths` undefined means the store is unavailable.
 */
 export function fileCallerTokens(
   mode: CallerTokenMode,
-  files: CallerTokenFiles | undefined,
+  paths: CallerTokenFiles | undefined,
   options: CallerTokenOptions,
 ): RelayCallerTokens {
+  const files =
+    mode === 'off' || paths === undefined
+      ? paths
+      : settleMarker(paths, options.wasIssued?.() ?? false);
   const settings: Settings = {
     ttlMs: options.ttlMs,
     required: options.required ?? new Set(),

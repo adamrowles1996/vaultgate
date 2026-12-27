@@ -245,8 +245,11 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   private file, MUST refuse a symlink, a device or an oversized file, and MUST NOT need a database
   migration. Before the store is first put in place, an empty marker file,
   `<VAULTGATE_DATA_DIR>/relay-caller-tokens.created`, MUST be left; it holds nothing and is never
-  removed by vaultgate. A binding older than the configured lifetime MUST count as absent and MUST
-  be pruned on the next write.
+  removed by vaultgate. Unless the mode is `off`, start-up MUST put a missing marker back when the
+  store exists or the audit trail records a caller token as issued, and a marker that cannot be
+  left MUST NOT stop start-up or make a lost store count as empty while that process runs. A
+  binding older than the configured lifetime MUST count as absent and MUST be pruned on the next
+  write.
 - **RELAY-31** Unless the mode is `off`, every request but `POST /caller-token` MUST be checked
   after the rate limit and before the registration check: the `X-Vaultgate-Caller-Token` header's
   SHA-256 is compared in constant time with the hash stored for the node's StableID. A node with
@@ -256,9 +259,9 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   `relay.denied` with that reason before any route runs or the vault is touched, `/mcp/token`
   included. A node that never minted, or that has no StableID, MUST be admitted in every mode and
   recorded as `relay.caller_token_unbound` once, not on every request. A store that does not
-  exist MUST count as empty only while its marker (RELAY-30) does not exist either, which is a first
-  start; a missing store beside its marker, or a missing directory for either, MUST count as
-  unreadable.
+  exist MUST count as empty only while its marker (RELAY-30) does not exist and none is due, which
+  is a first start; a missing store beside its marker, or a missing directory for either, MUST
+  count as unreadable.
 - **RELAY-32** The mode MUST default to `off`, in which the header is ignored and the store never
   read, so admission is exactly what it was. `log-only` MUST admit what `enforce` would refuse,
   recording `relay.caller_token_would_deny` with the reason and logging a warning. Start-up MUST

@@ -1,13 +1,15 @@
 /**
  * RELAY-30, RELAY-31: the caller token store on disk. It is one JSON file,
  * replaced whole under an exclusive lock. The first write also leaves an
- * empty marker file in the data directory. No store and no marker is a first
- * start, so the store reads as empty; no store beside a marker means the
- * store was lost, which must never read as "no node has a token".
+ * empty marker file in the data directory, and start-up puts back one that is
+ * missing. No store and no marker is a first start, so the store reads as
+ * empty; no store beside a marker means the store was lost, which must never
+ * read as "no node has a token".
  */
 import {
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   fsyncSync,
   lstatSync,
@@ -27,6 +29,7 @@ export const MAX_BYTES = 4 * 1024 * 1024;
 export const MAX_CALLER_TOKENS = 10_000;
 const MAX_NODE_NAME_LENGTH = 253;
 const MAX_NODE_ID_LENGTH = 128;
+const LOST = 'The relay caller token store is missing.';
 
 const entrySchema = z.strictObject({
   nodeId: z.string().min(1).max(MAX_NODE_ID_LENGTH),
@@ -50,6 +53,10 @@ RELAY-31: where the store lives, and the marker that says one has been written.
 export interface CallerTokenFiles {
   readonly store: string;
   readonly marker: string;
+  /**
+  A store is known to have been written, whatever became of the marker.
+  */
+  readonly wasWritten?: boolean;
 }
 
 function hasCode(error: unknown, code: string): boolean {
@@ -59,7 +66,10 @@ function hasCode(error: unknown, code: string): boolean {
 /**
 RELAY-31: throws unless the missing store means that no token was ever minted.
 */
-function requireFirstStart({ store, marker }: CallerTokenFiles): void {
+function requireFirstStart({ store, marker, wasWritten }: CallerTokenFiles): void {
+  if (wasWritten === true) {
+    throw new Error(LOST);
+  }
   // A missing directory throws here: it is no store, not an empty one.
   statSync(dirname(store));
   statSync(dirname(marker));
@@ -71,7 +81,7 @@ function requireFirstStart({ store, marker }: CallerTokenFiles): void {
     }
     throw error;
   }
-  throw new Error('The relay caller token store is missing.');
+  throw new Error(LOST);
 }
 
 function leaveMarker(marker: string): void {
@@ -82,6 +92,24 @@ function leaveMarker(marker: string): void {
       throw error;
     }
   }
+}
+
+/**
+ * RELAY-31: at start-up, a store that is there or a token the audit trail
+ * says was issued means a store has been written, so a missing marker is put
+ * back. A marker that cannot be left does not stop start-up: what was learnt
+ * holds for as long as the process runs.
+ */
+export function settleMarker(files: CallerTokenFiles, wasIssued: boolean): CallerTokenFiles {
+  const isWritten = wasIssued || existsSync(files.store);
+  if (isWritten) {
+    try {
+      leaveMarker(files.marker);
+    } catch {
+      // `wasWritten` below refuses in its place.
+    }
+  }
+  return { ...files, wasWritten: isWritten };
 }
 
 /**

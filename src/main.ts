@@ -8,6 +8,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { loadConnectors } from './actions/connectors/registry.ts';
 import { createActionsEngine } from './actions/engine.ts';
 import { createActionsPages } from './actions/pages/index.ts';
+import { hasIssuedCallerToken } from './audit/caller-tokens.ts';
 import { StoreAuditSink } from './audit/store-sink.ts';
 import {
   createVaultConnection,
@@ -242,6 +243,7 @@ const relayListener =
             vault: vault.client,
             requestSync: () => vaultConnection.sync(),
             audit: auditSink,
+            wasCallerTokenIssued: () => hasIssuedCallerToken(store.db),
             logger,
             now: Date.now,
             peerAddress: (context) => getConnInfo(context).remote.address,

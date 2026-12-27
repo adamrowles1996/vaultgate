@@ -258,9 +258,10 @@ With the credential relay:
   `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS`, after which the next mint wins again. A full store
   leaves new nodes unbound; an unreadable one refuses every node that has a StableID in `enforce` until it is fixed. A store
   that is deleted, or hidden by a volume that did not mount, counts as unreadable too, because the
-  first mint left a marker in the data directory. Only when that marker is gone as well, as when the
-  whole data directory is emptied, does the relay take it for a first start: every node is then
-  unbound until it mints again.
+  first mint left a marker in the data directory. Start-up puts that marker back when the audit trail
+  records a token as issued, so a database restored on its own is not a first start either. Only
+  when the marker and that record are both gone, as when the whole data directory is emptied, does
+  the relay take it for a first start: every node is then unbound until it mints again.
   A node listed in `VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES` is never admitted unbound, even
   then; its binding does not lapse and it cannot mint (RELAY-33). The list names StableIDs, so a
   node that joins the tailnet again as a new one is no longer listed until the operator adds its new

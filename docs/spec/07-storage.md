@@ -81,7 +81,8 @@
 
 - **STORE-7** The documented backup is `sqlite3 vaultgate.sqlite ".backup '<dest>'"` (or copying
   the file while the process is stopped). `bw` app-data under `${DATA_DIR}/bw/<n>` is a cache and
-  needs no backup; it is rebuilt by login + sync.
+  needs no backup; it is rebuilt by login + sync. Where the relay's caller tokens are on, their store
+  and its marker (RELAY-30) are backed up with the database.
 - **STORE-8** `VAULTGATE_SECRET_KEY` (used for TOTP-secret encryption, the stored vault
   connection, STORE-9, and session-binding HMACs) MUST be backed up with the database; without it
   stored TOTP secrets are unrecoverable, the operator must use a recovery code and re-enrol, and

@@ -171,18 +171,20 @@ describe('relay nodes that must present a caller token', () => {
 
     it('RELAY-33 refuses a listed node when the store is lost, or lost with its marker', async () => {
       const token = await mint();
-      const target = harness(mode, LISTED);
-      for (const gone of [storePath, markerPath]) {
-        rmSync(gone);
+      const running = harness(mode, LISTED);
+      rmSync(storePath);
+      const restarted = harness(mode, LISTED);
+      rmSync(markerPath);
+      const emptied = harness(mode, LISTED);
+      for (const [target, reason] of [
+        [running, 'caller_token_store_unavailable'],
+        [restarted, 'caller_token_required'],
+        [emptied, 'caller_token_required'],
+      ] as const) {
         expect(await relayStatus(target, '/status')).toBe(403);
         expect(await relayStatus(target, '/status', { [HEADER]: token })).toBe(403);
+        expect(reasons(target, 'relay.denied')).toStrictEqual([reason, reason]);
       }
-      expect(reasons(target, 'relay.denied')).toStrictEqual([
-        'caller_token_store_unavailable',
-        'caller_token_store_unavailable',
-        'caller_token_required',
-        'caller_token_required',
-      ]);
     });
 
     it('RELAY-33 mints nothing for a listed node, with or without a token on record', async () => {
