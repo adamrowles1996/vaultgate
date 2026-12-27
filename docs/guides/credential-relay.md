@@ -216,6 +216,10 @@ sudo ls -l /var/lib/vaultgate/relay-caller-tokens.json /var/lib/vaultgate/relay-
 | present | missing    | A store put back by hand; restart to get the other file | The same as normal running                                                                              |
 | missing | present    | A lost store                                            | Refuses every node that has a StableID, with `relay.denied` and reason `caller_token_store_unavailable` |
 
+If the directory of either file is missing, that is a lost store too, even with neither file there:
+`enforce` refuses every node that has a StableID until the directory is back or the setting is
+corrected.
+
 If vaultgate cannot check for the files or read the audit trail when it starts, it logs `relay caller
 token store could not be checked` and treats a missing store as lost until it is restarted. So does
 a running vaultgate whose files are both deleted: it refuses, although neither file is there.
