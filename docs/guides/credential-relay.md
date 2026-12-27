@@ -216,6 +216,10 @@ sudo ls -l /var/lib/vaultgate/relay-caller-tokens.json /var/lib/vaultgate/relay-
 | present | missing    | A store put back by hand; restart to get the other file | The same as normal running                                                                              |
 | missing | present    | A lost store                                            | Refuses every node that has a StableID, with `relay.denied` and reason `caller_token_store_unavailable` |
 
+If vaultgate cannot check for the files or read the audit trail when it starts, it logs `relay caller
+token store could not be checked` and treats a missing store as lost until it is restarted. So does
+a running vaultgate whose files are both deleted: it refuses, although neither file is there.
+
 A store is lost when it was deleted, when its volume is not mounted, when only the database was
 restored, or when `VAULTGATE_RELAY_CALLER_TOKENS_FILE` was changed without moving the file. A
 process that stopped during the very first mint looks the same, with `<store>.lock` left behind.
@@ -230,10 +234,11 @@ sudo -u vaultgate sh -c 'umask 077; printf "%s" "{\"version\":1,\"tokens\":[]}" 
   > /var/lib/vaultgate/relay-caller-tokens.json'
 ```
 
-In Docker, from the host:
+In Docker, from the host, with the volume's name as `docker volume ls` shows it (Compose puts the
+project's name in front, such as `vaultgate_vaultgate-data`):
 
 ```sh
-docker run --rm -u 10001 -v vaultgate-data:/data alpine \
+docker run --rm -u 10001 -v <volume>:/data alpine \
   sh -c 'umask 077; printf "%s" "{\"version\":1,\"tokens\":[]}" > /data/relay-caller-tokens.json'
 ```
 

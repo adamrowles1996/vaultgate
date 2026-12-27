@@ -246,8 +246,8 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   `<VAULTGATE_DATA_DIR>/relay-caller-tokens.created`, MUST be left; it holds nothing and is never
   removed by vaultgate. Unless the mode is `off`, start-up MUST put a missing marker back when the
   store exists or, with neither file there, when the audit trail records a caller token as issued.
-  Neither an audit trail that cannot be read nor a marker that cannot be left may stop start-up;
-  either MUST make a missing store count as lost for as long as that process runs, as MUST a store
+  Neither a path or audit trail that cannot be read nor a marker that cannot be left may stop
+  start-up; each MUST be logged and MUST make a missing store count as lost for as long as that process runs, as MUST a store
   that the process has read or written. A
   binding older than the configured lifetime MUST count as absent and MUST be pruned on the next
   write.

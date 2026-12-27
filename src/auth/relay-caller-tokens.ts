@@ -84,13 +84,17 @@ export interface CallerTokenOptions {
   RELAY-31: whether a token is on record as issued; asked at most once, with neither file there.
   */
   readonly wasIssued?: () => boolean;
+  /**
+  RELAY-31: hears what start-up could not check, or a marker it could not leave.
+  */
+  readonly onDoubt?: (error: unknown) => void;
 }
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-type Settings = Required<Omit<CallerTokenOptions, 'wasIssued'>>;
+type Settings = Required<Omit<CallerTokenOptions, 'wasIssued' | 'onDoubt'>>;
 
 function isLive(entry: CallerTokenEntry, now: number, ttlMs: number): boolean {
   return now - entry.mintedAt < ttlMs;
@@ -150,7 +154,11 @@ export function fileCallerTokens(
   const files =
     mode === 'off' || paths === undefined
       ? paths
-      : settleMarker(paths, options.wasIssued ?? ((): boolean => false));
+      : settleMarker(
+          paths,
+          options.wasIssued ?? ((): boolean => false),
+          options.onDoubt ?? ((): void => undefined),
+        );
   const settings: Settings = {
     ttlMs: options.ttlMs,
     random: options.random ?? randomBytes,

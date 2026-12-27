@@ -62,14 +62,17 @@ function hasCode(error: unknown, code: string): boolean {
 }
 
 /**
-Anything but a plain "not there" counts as there, so a doubt never reads as a first start.
+Throws on anything but a plain yes or "not there", so a doubt never reads as a first start.
 */
 function isThere(path: string): boolean {
   try {
     lstatSync(path);
     return true;
   } catch (error) {
-    return !hasCode(error, 'ENOENT');
+    if (hasCode(error, 'ENOENT')) {
+      return false;
+    }
+    throw error;
   }
 }
 
@@ -105,20 +108,24 @@ function leaveMarker(marker: string): void {
 /**
  * RELAY-31: at start-up, a store or marker that is there, or a token the audit
  * trail says was issued, means a store has been written, so a missing marker
- * is put back. The trail is asked only when both files are missing. One that
- * cannot answer, or a marker that cannot be left, does not stop start-up: a
- * missing store is refused for as long as this process runs, and the next
- * start asks again.
+ * is put back. The trail is asked only when both files are missing. Anything
+ * that cannot be checked or left does not stop start-up: `onDoubt` hears of
+ * it, a missing store is refused for as long as this process runs, and the
+ * next start asks again.
  */
-export function settleMarker(files: CallerTokenFiles, wasIssued: () => boolean): CallerTokenFiles {
+export function settleMarker(
+  files: CallerTokenFiles,
+  wasIssued: () => boolean,
+  onDoubt: (error: unknown) => void,
+): CallerTokenFiles {
   const seen = { written: true };
   try {
     seen.written = isThere(files.store) || isThere(files.marker) || wasIssued();
     if (seen.written) {
       leaveMarker(files.marker);
     }
-  } catch {
-    // `seen` refuses in the marker's place.
+  } catch (error) {
+    onDoubt(error);
   }
   return { ...files, seen };
 }
