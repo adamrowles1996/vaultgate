@@ -60,6 +60,13 @@ cp secrets/vaultgate_secret_key backups/
 Copying `vaultgate.sqlite*` picks up the `-wal` and `-shm` files if they exist; after a clean
 stop they normally do not.
 
+Where caller tokens are on, copy their two files as well:
+
+```bash
+docker run --rm -v vaultgate-data:/data -v "$PWD/backups:/backups" alpine \
+  sh -c 'cp -p /data/relay-caller-tokens.json /data/relay-caller-tokens.created /backups/'
+```
+
 ### Debian or Ubuntu
 
 `sqlite3` (package `sqlite3`) can back up the live database consistently:
@@ -68,6 +75,13 @@ stop they normally do not.
 sudo sqlite3 /var/lib/vaultgate/vaultgate.sqlite ".backup '/root/vaultgate-backup.sqlite'"
 sudo grep VAULTGATE_SECRET_KEY /etc/vaultgate/vaultgate.env > /root/vaultgate-secret-key.env
 sudo chmod 0600 /root/vaultgate-backup.sqlite /root/vaultgate-secret-key.env
+```
+
+Where caller tokens are on, copy their two files as well:
+
+```bash
+sudo cp -p /var/lib/vaultgate/relay-caller-tokens.json \
+  /var/lib/vaultgate/relay-caller-tokens.created /root/
 ```
 
 ### Azure Container Apps
@@ -80,7 +94,8 @@ az storage share snapshot --account-name <storage account> --name vaultgate-data
 az keyvault secret show --vault-name <key vault> --name secret-key --query value -o tsv
 ```
 
-A share snapshot taken while the app is running is crash-consistent, which SQLite in rollback
+The snapshot holds the caller token files too, unless `VAULTGATE_RELAY_CALLER_TOKENS_FILE` puts the
+store elsewhere. One taken while the app is running is crash-consistent, which SQLite in rollback
 journal mode (what `VAULTGATE_SQLITE_NETWORK_FS=true` selects) recovers from; for a clean copy,
 scale the app to zero first and back to one afterwards.
 
@@ -97,6 +112,15 @@ scale the app to zero first and back to one afterwards.
    follow [A first start, or a lost store](credential-relay.md#a-first-start-or-a-lost-store). A
    node that minted after the backup was taken has no token on record, or another one: mint again,
    resetting its binding first if the relay answers `409`.
+
+   ```bash
+   # Linux
+   sudo -u vaultgate sh -c 'umask 077; : > /var/lib/vaultgate/relay-caller-tokens.created'
+   # Docker
+   docker run --rm -u 10001 -v vaultgate-data:/data alpine \
+     sh -c 'umask 077; : > /data/relay-caller-tokens.created'
+   ```
+
 5. Start vaultgate. Migrations newer than the backup are applied automatically; a backup written
    by a newer major version than the software you start is refused (see [Upgrading](upgrading.md)).
 

@@ -84,6 +84,39 @@ describe('relay caller token store at start-up', () => {
     expect(start(false).check('n-agent', undefined, 0)).toBe(LOST);
   });
 
+  it('RELAY-31 remembers a mint, or a store it read, when both files go while it runs', () => {
+    const minter = start(false);
+    const reader = start(false);
+    expect(minter.mint('n-agent', 'node', 0)).toHaveProperty('token');
+    expect(reader.check('n-other', undefined, 0)).toBe('unbound');
+    rmSync(files.store);
+    rmSync(files.marker);
+    for (const tokens of [minter, reader]) {
+      expect(tokens.check('n-agent', undefined, 0)).toBe(LOST);
+      expect(tokens.mint('n-other', 'node', 0)).toStrictEqual({ problem: 'store_unavailable' });
+    }
+  });
+
+  it('RELAY-31 asks the audit trail only with both files gone, and takes a failure for a yes', () => {
+    const wasIssued = vi.fn((): boolean => {
+      throw new Error('database disk image is malformed');
+    });
+    const options = { ttlMs: DAY_MS, wasIssued };
+    writeFileSync(files.store, EMPTY);
+    expect(fileCallerTokens('enforce', files, options).check('n-agent', undefined, 0)).toBe(
+      'unbound',
+    );
+    rmSync(files.store);
+    expect(fileCallerTokens('enforce', files, options).check('n-agent', undefined, 0)).toBe(LOST);
+    expect(wasIssued).not.toHaveBeenCalled();
+    rmSync(files.marker);
+    expect(fileCallerTokens('enforce', files, options).check('n-agent', undefined, 0)).toBe(LOST);
+    expect(wasIssued).toHaveBeenCalledOnce();
+    // A doubt lasts until the next start; only an answer is written down.
+    expect(readdirSync(directory)).toStrictEqual([]);
+    expect(start(false).check('n-agent', undefined, 0)).toBe('unbound');
+  });
+
   it('RELAY-32 asks nothing and touches nothing in mode off', () => {
     writeFileSync(files.store, EMPTY);
     const wasIssued = vi.fn(() => true);

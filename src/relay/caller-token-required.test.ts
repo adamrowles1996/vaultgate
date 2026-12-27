@@ -178,7 +178,7 @@ describe('relay nodes that must present a caller token', () => {
       const emptied = harness(mode, LISTED);
       for (const [target, reason] of [
         [running, 'caller_token_store_unavailable'],
-        [restarted, 'caller_token_required'],
+        [restarted, 'caller_token_store_unavailable'],
         [emptied, 'caller_token_required'],
       ] as const) {
         expect(await relayStatus(target, '/status')).toBe(403);
