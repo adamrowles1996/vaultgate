@@ -203,7 +203,8 @@ it without one (RELAY-33):
 VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES=<StableID>,<StableID>
 ```
 
-The list applies in `log-only` as well as `enforce`, and only to the nodes on it. A listed node's
+The list applies in `log-only` as well as `enforce`. It changes nothing for a node that is not on
+it, unless Tailscale gives the relay no StableID for that node (step 3). A listed node's
 token does not lapse, and `POST /caller-token` is refused for it, so do this in order:
 
 1. With the node not yet listed, mint its token and give it to every program that calls the relay.
