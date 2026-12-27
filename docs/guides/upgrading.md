@@ -85,10 +85,10 @@ does not know refuses to start, as does any build that finds a database written 
 version. In that case restore the pre-upgrade database from your backup and then start the
 previous release.
 
-The credential relay's caller tokens (spec 15.7a) keep their state in their own file, not the
+The credential relay's caller tokens (spec 15.7a) keep their state in their own files, not the
 database, so they never block a rollback. To turn them off without changing version, set
 `VAULTGATE_RELAY_CALLER_TOKEN_MODE=off` and restart; an older release simply ignores the setting
-and the file.
+and the files.
 
 ## Keeping current
 

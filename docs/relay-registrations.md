@@ -212,7 +212,11 @@ The store (`VAULTGATE_RELAY_CALLER_TOKENS_FILE`, default
 `<VAULTGATE_DATA_DIR>/relay-caller-tokens.json`) is written by the relay
 itself, unlike the registration file: keep it in the service's own data
 directory, not the registrar's read-only mount. It holds only SHA-256
-hashes, node names and mint times.
+hashes, node names and mint times. The first mint also leaves the empty
+`relay-caller-tokens.created` in the data directory: a missing store
+beside it is a lost store, not a first start, and `enforce` refuses
+every node until the store is back (see the
+[relay guide](./guides/credential-relay.md#a-first-start-or-a-lost-store)).
 
 Rollout, independent of the registration rollout above and each step
 reversible by an environment change and a restart:
@@ -240,4 +244,4 @@ asker wins, so set the lifetime above the fleet hosts' lifetime or
 re-mint them on a schedule.
 
 Rollback: set `VAULTGATE_RELAY_CALLER_TOKEN_MODE=off` and restart. There
-is no migration; an older binary ignores both the setting and the file.
+is no migration; an older binary ignores both the setting and the files.

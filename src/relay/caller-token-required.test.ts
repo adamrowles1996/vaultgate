@@ -59,10 +59,12 @@ function reasons(target: RelayHarness, action: string): readonly unknown[] {
 describe('relay nodes that must present a caller token', () => {
   let directory: string;
   let storePath: string;
+  let markerPath: string;
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'relay-caller-required-'));
     storePath = join(directory, 'caller-tokens.json');
+    markerPath = join(directory, 'caller-tokens.created');
   });
 
   afterEach(() => {
@@ -75,10 +77,14 @@ describe('relay nodes that must present a caller token', () => {
     peer: typeof PEER = PEER,
   ): RelayHarness {
     return relayHarness({
-      callerTokens: fileCallerTokens(mode, storePath, {
-        ttlMs: 30 * DAY_MS,
-        ...(required !== undefined && { required: new Set(required) }),
-      }),
+      callerTokens: fileCallerTokens(
+        mode,
+        { store: storePath, marker: markerPath },
+        {
+          ttlMs: 30 * DAY_MS,
+          ...(required !== undefined && { required: new Set(required) }),
+        },
+      ),
       whoIs: () => Promise.resolve(peer),
       issueMcpToken,
     });
@@ -99,6 +105,7 @@ describe('relay nodes that must present a caller token', () => {
       const seen = [];
       for (const required of [undefined, []]) {
         rmSync(storePath, { force: true });
+        rmSync(markerPath, { force: true });
         const target = harness(mode, required);
         const statuses = [await relayStatus(target, '/status')];
         const minted = await postStatus(target, '/caller-token');
@@ -160,6 +167,22 @@ describe('relay nodes that must present a caller token', () => {
         'caller_token_store_unavailable',
       ]);
       expect(reasons(target, 'relay.caller_token_unbound')).toStrictEqual([]);
+    });
+
+    it('RELAY-33 refuses a listed node when the store is lost, or lost with its marker', async () => {
+      const token = await mint();
+      const target = harness(mode, LISTED);
+      for (const gone of [storePath, markerPath]) {
+        rmSync(gone);
+        expect(await relayStatus(target, '/status')).toBe(403);
+        expect(await relayStatus(target, '/status', { [HEADER]: token })).toBe(403);
+      }
+      expect(reasons(target, 'relay.denied')).toStrictEqual([
+        'caller_token_store_unavailable',
+        'caller_token_store_unavailable',
+        'caller_token_required',
+        'caller_token_required',
+      ]);
     });
 
     it('RELAY-33 mints nothing for a listed node, with or without a token on record', async () => {

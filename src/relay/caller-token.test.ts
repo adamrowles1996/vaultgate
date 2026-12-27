@@ -76,7 +76,11 @@ describe('relay caller tokens', () => {
 
   function harness(mode: CallerTokenMode, options: RelayHarnessOptions = {}): RelayHarness {
     return relayHarness({
-      callerTokens: fileCallerTokens(mode, storePath, { ttlMs: 30 * DAY_MS }),
+      callerTokens: fileCallerTokens(
+        mode,
+        { store: storePath, marker: join(directory, 'caller-tokens.created') },
+        { ttlMs: 30 * DAY_MS },
+      ),
       ...options,
     });
   }
