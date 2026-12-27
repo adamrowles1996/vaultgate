@@ -5,14 +5,19 @@
  * out. `POST /caller-token` hands the node's first asker its token once;
  * every other request is checked against it after the rate limit and before
  * the registration check. Mode `off` is the relay as it was: the header is
- * ignored, the store never read and the route unknown.
+ * ignored, the store never read and the route unknown. A node the operator
+ * lists (RELAY-33) must always present its token, in either other mode.
  */
 import { failure, FORBIDDEN, type RelayReply, success } from './responses.ts';
 
 import type { Caller } from './handlers.ts';
 import type { TailnetPeer } from './whois.ts';
 import type { AuditSink } from '../audit/event.ts';
-import type { MintProblem, RelayCallerTokens } from '../auth/relay-caller-tokens.ts';
+import type {
+  CallerTokenVerdict,
+  MintProblem,
+  RelayCallerTokens,
+} from '../auth/relay-caller-tokens.ts';
 import type { Logger } from '../logger.ts';
 import type { Context } from 'hono';
 
@@ -45,6 +50,37 @@ function isMintRequest(context: Context): boolean {
   return context.req.method === 'POST' && context.req.path === CALLER_TOKEN_ROUTE;
 }
 
+function verdictOf(
+  { callerTokens, now }: CallerTokenDependencies,
+  context: Context,
+  nodeId: string | undefined,
+): CallerTokenVerdict {
+  return callerTokens.check(nodeId, context.req.header(CALLER_TOKEN_HEADER), now());
+}
+
+/**
+RELAY-33: why a listed node, or one that may be listed, is refused in every mode but `off`.
+*/
+function listedProblem(
+  dependencies: CallerTokenDependencies,
+  context: Context,
+  nodeId: string | undefined,
+): string | undefined {
+  if (nodeId === undefined) {
+    // It cannot be told apart from a listed node.
+    return 'caller_token_node_unknown';
+  }
+  if (isMintRequest(context)) {
+    // A listed node's token is replaced by the operator, never over the network.
+    return 'caller_token_mint_closed';
+  }
+  const verdict = verdictOf(dependencies, context, nodeId);
+  if (verdict === 'match') {
+    return;
+  }
+  return verdict === 'unbound' ? 'caller_token_required' : verdict;
+}
+
 export function createCallerTokenGate(dependencies: CallerTokenDependencies): CallerTokenGate {
   const { callerTokens, audit, logger } = dependencies;
   const notedUnbound = new Set<string>();
@@ -70,20 +106,26 @@ export function createCallerTokenGate(dependencies: CallerTokenDependencies): Ca
 
   return {
     problem(context, peer, address) {
-      if (callerTokens.mode === 'off' || isMintRequest(context)) {
+      const { mode, required } = callerTokens;
+      if (mode === 'off') {
         return;
       }
-      const presented = context.req.header(CALLER_TOKEN_HEADER);
-      const verdict = callerTokens.check(peer.nodeId, presented, dependencies.now());
+      if (peer.nodeId === undefined ? required.size > 0 : required.has(peer.nodeId)) {
+        return listedProblem(dependencies, context, peer.nodeId);
+      }
+      if (isMintRequest(context)) {
+        return;
+      }
+      const verdict = verdictOf(dependencies, context, peer.nodeId);
       if (verdict === 'match') {
         return;
       }
-      // RELAY-32: a future `require` mode would refuse an unbound node here; today none does.
+      // RELAY-32: a future `require` mode would refuse every unbound node here; today none does.
       if (verdict === 'unbound') {
         noteUnbound(peer, address);
         return;
       }
-      if (callerTokens.mode === 'enforce') {
+      if (mode === 'enforce') {
         return verdict;
       }
       audit.record({

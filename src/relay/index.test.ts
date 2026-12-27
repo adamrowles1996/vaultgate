@@ -33,6 +33,7 @@ const CONFIG: RelayConfig = {
   allItems: false,
   tailscaleSocket: '/nonexistent/vaultgate-test/tailscaled.sock',
   mcpClient: undefined,
+  callerTokenRequiredNodes: { nodes: [], malformed: [] },
 };
 
 /**
@@ -126,6 +127,26 @@ describe('createRelay', () => {
     const unbound = relay(fakeLocalApi([]), { ...CONFIG, callerTokenMode: 'log-only' });
     const status = await unbound.request('/status', { headers: { host: RELAY_HOST } });
     expect(status.status).toBe(200);
+  });
+
+  it('RELAY-33 asks the configured nodes, and only those, for their caller token', async () => {
+    const config: RelayConfig = {
+      ...CONFIG,
+      callerTokenMode: 'log-only',
+      callerTokenFiles: {
+        store: '/nonexistent/vaultgate-test/caller-tokens.json',
+        marker: '/nonexistent/vaultgate-test/caller-tokens.created',
+      },
+      callerTokenRequiredNodes: { nodes: ['nListed'], malformed: [] },
+    };
+    for (const [stableId, expected] of [
+      ['nListed', 403],
+      ['nOther', 200],
+    ] as const) {
+      const app = relay(fakeLocalApi([], stableId), config);
+      const response = await app.request('/status', { headers: { host: RELAY_HOST } });
+      expect(response.status).toBe(expected);
+    }
   });
 
   it('RELAY-30 lapses a binding after the configured number of days', async () => {

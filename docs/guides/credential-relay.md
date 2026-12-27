@@ -142,7 +142,7 @@ client with only the grants your sandboxes need is the narrowest choice.
 The relay knows nodes, not processes. When a sandbox runs your agent as one Unix user and
 untrusted code (a pull request's test runner and every package it installs) as another, both
 reach the relay as the same node. A caller token keeps the second out without narrowing the
-first (spec 15.7a, RELAY-30 to RELAY-32).
+first (spec 15.7a, RELAY-30 to RELAY-33).
 
 ```sh
 VAULTGATE_RELAY_CALLER_TOKEN_MODE=off            # off | log-only | enforce
@@ -253,6 +253,43 @@ Removing `relay-caller-tokens.created` instead is not enough: the next start put
 One case cannot be told from a first start: vaultgate starts with both files gone and an audit
 trail that has no record of a token, because the database is gone too, was backed up before the
 first token was issued, no longer keeps events that old, or could not be written at the time. [Back the store up with the database](backup-and-restore.md).
+
+A node listed below is never served without its token in any of these states. If the store is lost
+it is refused until its token is back on record, and it cannot mint while it is listed: take it off
+the list, mint, then list it again, as described below.
+
+### Nodes that must always present a token
+
+A long-lived node whose programs all send the token can be listed, so that the relay never serves
+it without one (RELAY-33):
+
+```sh
+VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES=<StableID>,<StableID>
+```
+
+The list applies in `log-only` as well as `enforce`. It changes nothing for a node that is not on
+it, unless Tailscale gives the relay no StableID for that node (step 3). A listed node's
+token does not lapse, and `POST /caller-token` is refused for it, so do this in order:
+
+1. With the node not yet listed, mint its token and give it to every program that calls the relay.
+2. Wait until neither `relay.caller_token_would_deny` nor `relay.caller_token_unbound` appears for
+   the node. The second, recorded once after each restart, means it has no token on record, and
+   listing it would refuse everything it sends. List it before its token reaches `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS`.
+3. Add its StableID to the list and restart. Check that a request from the node without the token
+   is refused: a mistyped entry protects nothing. Watch `relay.denied` for `caller_token_missing`,
+   `caller_token_invalid`, `caller_token_required` (no token on record),
+   `caller_token_mint_closed` and `caller_token_node_unknown` (Tailscale gave the peer no StableID,
+   which is refused while the list names any node).
+
+To replace a listed node's token, take the node off the list and restart, reset its binding, mint
+again, then put it back.
+
+To undo the listing, take the node off the list and restart. Its token's age counts again from then
+on: one older than `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` lapses at once, so the node is served
+without a token and the next asker can mint one.
+
+A node that joins the tailnet again gets a new StableID, which has to be listed in place of the old
+one.
 
 ## Operating it
 

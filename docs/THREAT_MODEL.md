@@ -262,3 +262,7 @@ With the credential relay:
   records a token as issued, so a database restored on its own is not a first start either. Only
   when the marker and that record are both gone, as when the whole data directory is emptied, does
   the relay take it for a first start: every node is then unbound until it mints again.
+  A node listed in `VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES` is never admitted unbound, even
+  then; its binding does not lapse and it cannot mint (RELAY-33). The list names StableIDs, so a
+  node that joins the tailnet again as a new one is no longer listed until the operator adds its new
+  id.

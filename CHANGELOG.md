@@ -23,6 +23,11 @@ All notable changes to this project are documented here. The format follows
   `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` (default 30), and the operator command
   `vaultgate relay reset-caller-token <StableID>`. No database migration: rolling back is the mode
   set to `off`. ADR 0009 amended (2026-12-16); threat model T60.
+- RELAY-33: `VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES` lists, by StableID, nodes that must always
+  present their caller token. A listed node without the right token is refused `403` in `log-only`
+  as well as `enforce`, its binding does not lapse, and it cannot mint while it is listed. While the
+  list names any node, a peer without a StableID is refused as well. Empty by default, which changes
+  nothing; ignored with a start-up warning while the mode is `off`.
 - The repository's gitleaks rule and the metadata tools' token list (MCP-18) also recognise
   `vg_rc_` caller tokens.
 
