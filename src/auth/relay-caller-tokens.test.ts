@@ -119,7 +119,7 @@ describe('relay caller token store', () => {
     const value = token(store.mint('n-agent', 'node', NOW));
     expect(store.check('n-agent', value, NOW)).toBe('match');
     expect(store.check('n-agent', undefined, NOW)).toBe('caller_token_missing');
-    expect(store.check('n-agent', `${value.slice(0, -1)}A`, NOW)).toBe('caller_token_invalid');
+    expect(store.check('n-agent', `${value.slice(0, -1)}!`, NOW)).toBe('caller_token_invalid');
     expect(store.check('n-agent', 'short', NOW)).toBe('caller_token_invalid');
     expect(store.check('n-other', value, NOW)).toBe('unbound');
     expect(store.check(undefined, value, NOW)).toBe('unbound');
