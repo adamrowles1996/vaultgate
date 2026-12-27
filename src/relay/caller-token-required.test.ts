@@ -206,6 +206,23 @@ describe('relay nodes that must present a caller token', () => {
     ]);
   });
 
+  it.each(['log-only', 'enforce'] as const)(
+    'RELAY-33 refuses a node without a StableID in mode %s only while the list names a node',
+    async (mode) => {
+      const anonymous = { ...PEER, nodeId: undefined };
+      const target = harness(mode, LISTED, anonymous);
+      const status = vi.spyOn(target.vault, 'status');
+      expect(await relayStatus(target, '/status')).toBe(403);
+      expect(await relayStatus(target, '/status', { [HEADER]: 'vg_rc_any' })).toBe(403);
+      expect(await postStatus(target, '/caller-token')).toBe(403);
+      expect(status).not.toHaveBeenCalled();
+      expect(reasons(target, 'relay.denied')).toStrictEqual(
+        Array.from({ length: 3 }, () => 'caller_token_node_unknown'),
+      );
+      expect(await relayStatus(harness(mode, [], anonymous), '/status')).toBe(200);
+    },
+  );
+
   it('RELAY-33 mode off ignores the list, so it is the full way back', async () => {
     const target = harness('off', LISTED);
     const response = await relayGet(target, '/status');

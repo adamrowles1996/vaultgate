@@ -265,14 +265,17 @@ establishes a registration), and it narrows nothing for a caller that holds it.
   extension of this requirement, not part of it.
 - **RELAY-33** `VAULTGATE_RELAY_CALLER_TOKEN_REQUIRED_NODES` MAY list the StableIDs of nodes that
   must always present their token. An empty list MUST change nothing, and a node that is not listed
-  MUST be treated exactly as RELAY-30 to RELAY-32 say. In `log-only` and in `enforce` alike, every
+  MUST be treated exactly as RELAY-30 to RELAY-32 say, except that while the list names any node a
+  peer without a StableID MUST be refused `403` with the reason `caller_token_node_unknown`,
+  because it cannot be told apart from a listed one. In `log-only` and in `enforce` alike, every
   request from a listed node MUST carry its token: any verdict of RELAY-31 but a match, and a node
   with no token on record (`caller_token_required`), MUST be refused `403` and recorded as
   `relay.denied` before any route runs or the vault is touched. `POST /caller-token` from a listed
   node MUST be refused `403` with the reason `caller_token_mint_closed` and change nothing, so a
   listed node mints before it is listed. A listed node's binding MUST NOT lapse and MUST NOT be
   pruned while it is listed. With the mode `off` the list MUST be ignored and start-up MUST warn
-  that it is. An entry that is not a StableID MUST be ignored with a start-up warning that gives
+  that it is. An entry that is not a StableID (1 to 32 letters
+  and digits, not all of them lower-case letters) MUST be ignored with a start-up warning that gives
   its position and never its text; the other entries still apply.
 
 ## 15.8 Non-goals

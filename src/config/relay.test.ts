@@ -261,6 +261,32 @@ describe('relay caller token configuration', () => {
     ]);
   });
 
+  it.each([
+    ['a caller token', `vg_rc_${'A1b2'.repeat(10)}xyz`],
+    ['a token without its prefix', 'A1b2'.repeat(10)],
+    ['a short host name', 'sandbox-1'],
+    ['a lower-case word', 'gateway'],
+    ['a full host name', 'sandbox.example.ts.net'],
+    ['an address', '100.64.0.99'],
+  ])('RELAY-33 does not take %s for a StableID, and never repeats it', (_name, text) => {
+    const loaded = unwrapOk(
+      loadConfig({
+        ...ENABLED,
+        VAULTGATE_RELAY_CALLER_TOKEN_MODE: 'enforce',
+        VAULTGATE_RELAY_ALL_ITEMS: 'true',
+        [REQUIRED_NODES]: `nAbC123CNTRL,${text}`,
+      }),
+    );
+    expect(loaded.config.relay.callerTokenRequiredNodes).toStrictEqual({
+      nodes: ['nAbC123CNTRL'],
+      malformed: [2],
+    });
+    expect(loaded.warnings).toContain(
+      `${REQUIRED_NODES}: entry 2 is not a Tailscale StableID and is ignored`,
+    );
+    expect(JSON.stringify([loaded.config.relay, loaded.warnings])).not.toContain(text);
+  });
+
   it('RELAY-33 warns that the list has no effect in mode off, and stays quiet with no relay', () => {
     const listed = { [REQUIRED_NODES]: 'nAbC123CNTRL' };
     expect(unwrapOk(loadConfig({ ...ENABLED, ...listed })).warnings).toStrictEqual([

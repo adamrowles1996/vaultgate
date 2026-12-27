@@ -95,7 +95,8 @@ const MAX_PORT = 65_535;
 const UNSPECIFIED = new Set(['0.0.0.0', '::']);
 const TAG = /^tag:[a-z0-9][a-z0-9-]*$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const STABLE_ID = /^[\w-]{1,128}$/;
+// RELAY-33: letters and digits, never all lower case, so a token or a host name is not mistaken for one.
+const STABLE_ID = /^(?=.*[\dA-Z])[\dA-Za-z]{1,32}$/;
 const PORT = /^\d{1,5}$/;
 const SHAPE = 'must be an IP address and a port, such as 100.64.0.10:8087';
 

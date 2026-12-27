@@ -207,14 +207,24 @@ The list applies in `log-only` as well as `enforce`, and only to the nodes on it
 token does not lapse, and `POST /caller-token` is refused for it, so do this in order:
 
 1. With the node not yet listed, mint its token and give it to every program that calls the relay.
-2. Wait until `relay.caller_token_would_deny` stops appearing for the node.
-3. Add its StableID to the list and restart. Watch `relay.denied` for `caller_token_missing`,
-   `caller_token_invalid`, `caller_token_required` (no token on record) and
-   `caller_token_mint_closed`.
+2. Wait until neither `relay.caller_token_would_deny` nor `relay.caller_token_unbound` appears for
+   the node. The second, recorded once after each restart, means it has no token on record, and
+   listing it would refuse everything it sends. List it before its token reaches `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS`.
+3. Add its StableID to the list and restart. Check that a request from the node without the token
+   is refused: a mistyped entry protects nothing. Watch `relay.denied` for `caller_token_missing`,
+   `caller_token_invalid`, `caller_token_required` (no token on record),
+   `caller_token_mint_closed` and `caller_token_node_unknown` (Tailscale gave the peer no StableID,
+   which is refused while the list names any node).
 
 To replace a listed node's token, take the node off the list and restart, reset its binding, mint
-again, then put it back. To undo the listing, empty the list and restart. A node that joins the
-tailnet again gets a new StableID, which has to be listed in place of the old one.
+again, then put it back.
+
+To undo the listing, take the node off the list and restart. Its token's age counts again from then
+on: one older than `VAULTGATE_RELAY_CALLER_TOKEN_TTL_DAYS` lapses at once, so the node is served
+without a token and the next asker can mint one.
+
+A node that joins the tailnet again gets a new StableID, which has to be listed in place of the old
+one.
 
 ## Operating it
 
