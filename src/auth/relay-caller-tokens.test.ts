@@ -191,11 +191,6 @@ describe('relay caller token store', () => {
     expect(readdirSync(directory)).toStrictEqual(['caller-tokens.created']);
     writeFileSync(path, saved);
     expect(store.check('n-agent', value, NOW)).toBe('match');
-    // The operator's way to begin again: with the marker gone too, it is a first start.
-    rmSync(path);
-    rmSync(files.marker);
-    expect(store.check('n-agent', undefined, NOW)).toBe('unbound');
-    token(store.mint('n-agent', 'node', NOW));
   });
 
   it('RELAY-31 reports a missing directory as unavailable, for the store or its marker', () => {

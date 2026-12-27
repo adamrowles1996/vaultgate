@@ -41,6 +41,10 @@ export interface RelayOptions {
   */
   readonly request?: LocalRequestFunction;
   /**
+  RELAY-31: whether the audit trail records a caller token as issued.
+  */
+  readonly wasCallerTokenIssued?: () => boolean;
+  /**
   RELAY-14: mints `/mcp` access tokens; the composition layer passes it only when a client is configured.
   */
   readonly issueMcpToken?: IssueMcpToken | undefined;
@@ -57,7 +61,12 @@ export function createRelay(options: RelayOptions): RelayApp {
     callerTokens: fileCallerTokens(
       options.config.callerTokenMode ?? 'off',
       options.config.callerTokenFiles,
-      { ttlMs: (options.config.callerTokenTtlDays ?? DEFAULT_CALLER_TOKEN_TTL_DAYS) * DAY_MS },
+      {
+        ttlMs: (options.config.callerTokenTtlDays ?? DEFAULT_CALLER_TOKEN_TTL_DAYS) * DAY_MS,
+        ...(options.wasCallerTokenIssued !== undefined && {
+          wasIssued: options.wasCallerTokenIssued,
+        }),
+      },
     ),
     listen: options.listen,
     tags: options.config.tags,

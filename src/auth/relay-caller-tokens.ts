@@ -17,6 +17,7 @@ import {
   readStore,
   replaceStore,
   serialise,
+  settleMarker,
   underLock,
 } from './relay-caller-token-file.ts';
 
@@ -79,11 +80,17 @@ export interface CallerTokenOptions {
   The largest store file read or written; 4 MiB unless a test lowers it.
   */
   readonly maxBytes?: number;
+  /**
+  RELAY-31: whether a token is on record as issued; asked once, and never while the mode is off.
+  */
+  readonly wasIssued?: () => boolean;
 }
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
+
+type Settings = Required<Omit<CallerTokenOptions, 'wasIssued'>>;
 
 function isLive(entry: CallerTokenEntry, now: number, ttlMs: number): boolean {
   return now - entry.mintedAt < ttlMs;
@@ -93,7 +100,7 @@ function mintUnderLock(
   files: CallerTokenFiles,
   lock: string,
   entry: Omit<CallerTokenEntry, 'tokenHash'>,
-  options: Required<CallerTokenOptions>,
+  options: Settings,
 ): MintResult {
   const live = readStore(files, options.maxBytes).filter((each) =>
     isLive(each, entry.mintedAt, options.ttlMs),
@@ -133,14 +140,18 @@ function verdictFor(
 }
 
 /**
-RELAY-30, RELAY-31: the file-backed store; `files` undefined means the store is unavailable.
+RELAY-30, RELAY-31: the file-backed store; `paths` undefined means the store is unavailable.
 */
 export function fileCallerTokens(
   mode: CallerTokenMode,
-  files: CallerTokenFiles | undefined,
+  paths: CallerTokenFiles | undefined,
   options: CallerTokenOptions,
 ): RelayCallerTokens {
-  const settings: Required<CallerTokenOptions> = {
+  const files =
+    mode === 'off' || paths === undefined
+      ? paths
+      : settleMarker(paths, options.wasIssued?.() ?? false);
+  const settings: Settings = {
     ttlMs: options.ttlMs,
     random: options.random ?? randomBytes,
     maxBytes: options.maxBytes ?? MAX_BYTES,
