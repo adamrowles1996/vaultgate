@@ -19,6 +19,7 @@ const ciphertext = Buffer.alloc(32, 7).toString('base64');
 const variablesCreatePath = `${prefix}/create?already_encrypted=true`;
 const version = 'CE v1.855.1';
 const newerVersion = 'CE v1.915.0';
+const liveVersion = 'CE v1.921.1';
 const absent = { status: 200, body: 'false', headers: {} };
 
 function reviewedTransport(reportedVersion = version) {
@@ -34,7 +35,7 @@ function vacantTransport(reportedVersion = version) {
 }
 
 describe('Windmill mint sink', () => {
-  it.each([version, 'EE v1.855.1', newerVersion])(
+  it.each([version, 'EE v1.855.1', newerVersion, liveVersion])(
     'RELAY-22 uses exact registered paths with %s',
     async (reportedVersion) => {
       const http = vacantTransport(reportedVersion)
@@ -113,8 +114,14 @@ describe('Windmill mint sink', () => {
     [200, 'CE v1.915.1'],
     [200, 'CE v1.915.0-rc.1'],
     [200, `${newerVersion}\n`],
+    [200, 'CE v1.921.0'],
+    [200, 'CE v1.921.2'],
+    [200, 'EE v1.921.1'],
+    [200, 'CE v1.921.1-rc.1'],
+    [200, `${liveVersion}\n`],
     [401, version],
     [401, newerVersion],
+    [401, liveVersion],
   ])(
     'refuses to use the encryption contract on an unreviewed or unconfirmed version',
     async (status, body) => {

@@ -69,8 +69,8 @@ the adapter's decrypted read-back is in-process verification, not a read tool.
 Startup pins the target ID, revision and base URL; each request checks that pin
 and the current grant, so edits and revocation stop later calls.
 
-The reviewed Windmill versions are `CE v1.855.1`, `EE v1.855.1`, and
-`CE v1.915.0`. The adapter refuses every other version before any write.
+The reviewed Windmill versions are `CE v1.855.1`, `EE v1.855.1`,
+`CE v1.915.0` and `CE v1.921.1`. The adapter refuses every other version before any write.
 The policy must allow `GET /version`, the fixed
 existence and read-back paths, `POST /w/<workspace>/variables/encrypt` with
 `content-type: application/json`, and the create path with
@@ -81,6 +81,9 @@ read-back requires database-backed storage. A missing client, connector or live
 write grant disables mint at startup. The reviewed provider source defines this
 contract for [v1.855.1](https://github.com/windmill-labs/windmill/blob/v1.855.1/backend/windmill-store/src/variables.rs#L643-L755)
 and [CE v1.915.0](https://github.com/windmill-labs/windmill/blob/v1.915.0/backend/windmill-store/src/variables.rs).
+The variable, resource and secret-backend sources in
+[CE v1.921.1](https://github.com/windmill-labs/windmill/blob/v1.921.1/backend/windmill-store/src/variables.rs)
+are unchanged from CE v1.915.0.
 A provider upgrade requires another compatibility review.
 Before installation, prove the target workspace uses database-native secret
 storage and run a disposable encrypt/create/read-back canary against its pinned
@@ -91,6 +94,12 @@ already using the variable path makes the operation refuse without writing.
 Templates are single-use across all callers and request keys. To perform another
 operation, an operator registers a new exact template and new destination. Do
 not recycle template IDs or edit the journal to repeat a write.
+
+The registry is read once, at startup, so a new template takes effect only after
+a restart. A caller is one exact Tailscale node: an ephemeral node gets a new
+StableID each time it joins and needs a new template entry. One operation writes
+one value to new objects. It cannot fill two fields of one item with different
+values or change an existing item.
 
 Any mint initialization failure, including a journal open failure, leaves MCP,
 actions and the credential relay available. After normal relay admission,
