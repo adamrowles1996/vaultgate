@@ -19,7 +19,7 @@ export async function currentItem(
   id: string,
   settings: ToolSettings,
 ): Promise<Result<ItemSummary, ToolFailure>> {
-  return settings.syncBudget.take('sync').allowed
+  return settings.syncBudget.take().allowed
     ? vault.currentItem(id)
     : fail(
         new ToolError(

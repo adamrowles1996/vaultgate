@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PEER, PEER_ADDRESS, RELAY_HOST, relayHarness } from '../test-support/relay-fixtures.ts';
 
-import type { Caller } from './handlers.ts';
+import type { Caller } from './audit.ts';
 import type { IssueMcpToken } from './mcp-token.ts';
 
 const TOKEN = {

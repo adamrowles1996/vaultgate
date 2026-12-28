@@ -7,6 +7,7 @@
 import { createRelayApp, type RelayApp } from '../relay/app.ts';
 import { createScope, type RelayScope } from '../relay/scope.ts';
 import { createRelaySync, type RequestSync } from '../relay/sync.ts';
+import { createSyncBudget, type SyncBudget } from '../vault/sync-budget.ts';
 
 import { InMemoryVaultClient } from './in-memory-vault-client.ts';
 import { captureLogger } from './logging.ts';
@@ -164,6 +165,7 @@ export interface RelayHarness {
 }
 
 export interface RelayHarnessOptions {
+  readonly syncBudget?: SyncBudget;
   readonly tags?: readonly string[];
   readonly registrations?: RelayRegistrations;
   readonly whoIs?: WhoIs;
@@ -209,7 +211,11 @@ export function relayHarness(options: RelayHarnessOptions = {}): RelayHarness {
     whoIs: options.whoIs ?? (() => Promise.resolve(PEER)),
     peerAddress: () => address,
     vault,
-    sync: createRelaySync(options.requestSync ?? (() => vault.sync()), () => nowMs),
+    sync: createRelaySync(
+      options.requestSync ?? (() => vault.sync()),
+      options.syncBudget ?? createSyncBudget(() => nowMs),
+      () => nowMs,
+    ),
     audit,
     logger,
     now: () => nowMs,

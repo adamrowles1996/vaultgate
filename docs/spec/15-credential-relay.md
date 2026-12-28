@@ -122,7 +122,11 @@ the threat model (T51 to T58) states what they do not cover.
   instead of starting another, whichever node asks, and its `relay.sync` event records
   `shared: true`. A node can so pick up a change made outside vaultgate at once, instead of
   waiting up to `VAULTGATE_BW_SYNC_INTERVAL` for the next scheduled sync (VAULT-9), but cannot
-  make vaultgate ask the vault server more often than once every 10 s.
+  make vaultgate ask the vault server more often than once every 10 s. Each sync a relay request
+  starts MUST also draw on the budget of MCP-27. When that is spent the relay MUST NOT start a sync
+  and MUST answer `200` with the title `No sync ran: too many recently. Reads answer from the last
+synced copy.`, and the event records `skipped: true`. The budget MUST NOT refuse any read: every
+  other route goes on answering from the copy vaultgate has.
 
 ## 15.5a Access tokens for `/mcp`
 

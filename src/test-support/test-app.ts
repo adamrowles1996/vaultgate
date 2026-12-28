@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import { loadConfig } from '../config/index.ts';
 import { type App, createApp, type Readiness } from '../http/app.ts';
 import { createLogger } from '../logger.ts';
+import { createSyncBudget, type SyncBudget } from '../vault/sync-budget.ts';
 
 import { createHarness } from './identity-app.ts';
 import { InMemoryTokenVerifier } from './in-memory-token-verifier.ts';
@@ -121,6 +122,10 @@ export interface TestAppOptions {
   The actions layer's account pages, mounted when given (ACT-5).
   */
   readonly actionsPages?: App | undefined;
+  /**
+  MCP-27: a budget shared with something outside the app.
+  */
+  readonly syncBudget?: SyncBudget;
 }
 
 export function createTestApp(options: TestAppOptions = {}): TestApp {
@@ -147,6 +152,7 @@ export function createTestApp(options: TestAppOptions = {}): TestApp {
     vaultClient: vault,
     tokenVerifier: verifier,
     auditSink: audit,
+    syncBudget: options.syncBudget ?? createSyncBudget(() => clock.now()),
     ...(options.withClock !== false && { now: () => clock.now() }),
     ...(options.engine !== undefined && { engine: options.engine }),
     actionsPages: options.actionsPages,

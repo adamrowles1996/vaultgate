@@ -4,6 +4,7 @@ import { createSessionManager } from '../identity/session-manager.ts';
 import { createOAuthRepos, type OAuthRepos } from '../oauth/repositories/index.ts';
 import { type AuthorizationServer, createAuthorizationServer } from '../oauth/server.ts';
 import { run } from '../storage/query.ts';
+import { createSyncBudget } from '../vault/sync-budget.ts';
 
 import { type Browser as CookieBrowser, createBrowser } from './browser.ts';
 import { openTestDatabase } from './database.ts';
@@ -226,6 +227,7 @@ export function createOAuthHarness(options: HarnessOptions = {}): OAuthHarness {
         mcpAudit.push(event);
       },
     },
+    syncBudget: createSyncBudget(identity.now),
     now: identity.now,
     oauth: server.routes,
   });

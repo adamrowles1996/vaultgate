@@ -4,9 +4,9 @@
  * registration and wraps it with scope filtering and auditing.
  */
 
-import type { RateLimiter } from '../../net/rate-limit.ts';
 import type { Result } from '../../result.ts';
 import type { VaultClient, VaultError } from '../../vault/client.ts';
+import type { SyncBudget } from '../../vault/sync-budget.ts';
 import type { ToolName } from '../scopes.ts';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
@@ -65,7 +65,7 @@ export interface ToolSettings {
   /**
   MCP-27: what a tool that syncs the vault first draws on.
   */
-  readonly syncBudget: RateLimiter;
+  readonly syncBudget: SyncBudget;
   /**
   The time in milliseconds, for a rule about how old something is (MCP-26).
   */

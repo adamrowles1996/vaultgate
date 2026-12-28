@@ -254,14 +254,10 @@ export class FakeBwServe {
       if (previous === undefined) {
         return context.json(failure('Not found.'), 404);
       }
-      const { organizationId } = context.req.param();
       const collectionIds: unknown = await context.req.json();
-      const item = {
-        ...previous,
-        organizationId,
-        collectionIds,
-        revisionDate: this.#nextRevision(),
-      };
+      const { organizationId } = context.req.param();
+      const moved = { ...previous, organizationId };
+      const item = { ...moved, collectionIds, revisionDate: this.#nextRevision() };
       this.items.set(id, item);
       this.#markWritten(id, previous);
       return context.json(success(item));

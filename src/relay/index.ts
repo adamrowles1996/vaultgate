@@ -17,6 +17,7 @@ import type { AuditSink } from '../audit/event.ts';
 import type { RelayConfig, RelayListen } from '../config/relay.ts';
 import type { Logger } from '../logger.ts';
 import type { VaultClient } from '../vault/client.ts';
+import type { SyncBudget } from '../vault/sync-budget.ts';
 import type { Context } from 'hono';
 
 export type { RelayApp } from './app.ts';
@@ -30,6 +31,10 @@ export interface RelayOptions {
   The operator's sync (VAULT-19), which `/sync` asks for (RELAY-13).
   */
   readonly requestSync: RequestSync;
+  /**
+  MCP-27: what `/sync` draws on, shared with the tools that sync.
+  */
+  readonly syncBudget: SyncBudget;
   readonly audit: AuditSink;
   readonly logger: Logger;
   readonly now: () => number;
@@ -56,7 +61,7 @@ export function createRelay(options: RelayOptions): RelayApp {
     scope: createScope(options.config.collections, options.config.items, options.config.allItems),
     whoIs: createWhoIs(localApi),
     vault: options.vault,
-    sync: createRelaySync(options.requestSync, options.now),
+    sync: createRelaySync(options.requestSync, options.syncBudget, options.now),
     audit: options.audit,
     logger: options.logger,
     now: options.now,

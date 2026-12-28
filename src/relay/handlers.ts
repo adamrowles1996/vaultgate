@@ -7,6 +7,7 @@
  */
 import { ok } from '../result.ts';
 
+import { type Caller, failed, record } from './audit.ts';
 import {
   type ItemBody,
   itemMetadata,
@@ -26,21 +27,8 @@ import {
 import { findInScope, type RelayScope, resolveOne } from './scope.ts';
 
 import type { RelaySync } from './sync.ts';
-import type { AuditDetails, AuditOutcome, AuditSink } from '../audit/event.ts';
-import type { RelayRegistration } from '../auth/relay-registration.ts';
-import type { ItemSummary, VaultClient, VaultError, VaultResult } from '../vault/client.ts';
-
-export interface Caller {
-  /**
-  RELAY-19: present only after a trusted registration has been checked.
-  */
-  readonly registration?: RelayRegistration;
-  /**
-  The node's MagicDNS name (RELAY-3).
-  */
-  readonly node: string;
-  readonly ip: string;
-}
+import type { AuditSink } from '../audit/event.ts';
+import type { ItemSummary, VaultClient, VaultResult } from '../vault/client.ts';
 
 export interface HandlerDependencies {
   readonly vault: VaultClient;
@@ -58,41 +46,6 @@ export const MAX_TERM_LENGTH = 200;
 The most items one list answer reveals; a broader search must be narrowed.
 */
 export const MAX_LIST_ITEMS = 20;
-
-interface Recorded {
-  readonly outcome: AuditOutcome;
-  readonly itemId?: string;
-  readonly field?: string;
-  readonly details?: AuditDetails;
-}
-
-function record(
-  dependencies: HandlerDependencies,
-  caller: Caller,
-  action: string,
-  event: Recorded,
-): void {
-  dependencies.audit.record({
-    category: 'relay',
-    action: `relay.${action}`,
-    outcome: event.outcome,
-    itemId: event.itemId,
-    field: event.field,
-    ip: caller.ip,
-    details: {
-      node: caller.node,
-      ...(caller.registration !== undefined && {
-        nodeId: caller.registration.nodeId,
-        sessionId: caller.registration.sessionId,
-      }),
-      ...event.details,
-    },
-  });
-}
-
-function failed(error: VaultError): AuditOutcome {
-  return `error:${error.code}`;
-}
 
 /**
 The term itself, or the reply refusing it: absent, blank or longer than `MAX_TERM_LENGTH`.
@@ -125,14 +78,22 @@ export async function handleStatus(
   });
 }
 
+const NO_SYNC_RAN = 'No sync ran: too many recently. Reads answer from the last synced copy.';
+
 /**
-RELAY-13: answered once the vault has synced, or with the reason it did not.
+RELAY-13: answered once the vault has synced, or with the reason it did not. A spent budget is no
+failure: the vault still answers, from the copy it has, and the title says that no sync ran.
 */
 export async function handleSync(
   dependencies: HandlerDependencies,
   caller: Caller,
 ): Promise<RelayReply> {
-  const { result, shared } = await dependencies.sync();
+  const outcome = await dependencies.sync();
+  if (!outcome.ran) {
+    record(dependencies, caller, 'sync', { outcome: 'ok', details: { skipped: true } });
+    return success({ object: 'message', title: NO_SYNC_RAN, message: null });
+  }
+  const { result, shared } = outcome;
   record(dependencies, caller, 'sync', {
     outcome: result.ok ? 'ok' : failed(result.error),
     ...(shared && { details: { shared } }),

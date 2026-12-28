@@ -146,3 +146,6 @@ client with only the grants your sandboxes need is the narrowest choice.
 - **Shut out one node** by removing it, or its tag, in the Tailscale admin console; the relay
   refuses it from its next request.
 - Each node may make 300 requests a minute; past that the relay answers `429` with `Retry-After`.
+- A sync that a node asks for draws on a budget shared with the MCP tools: five, then one every 90
+  seconds. Past it `/sync` still answers `200`, with a title that says no sync ran, and every read
+  goes on answering from the last synced copy.

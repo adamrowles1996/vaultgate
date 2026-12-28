@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { InMemoryVaultClient } from '../../test-support/in-memory-vault-client.ts';
 import { unwrapFail, unwrapOk } from '../../test-support/result.ts';
-import { createSyncBudget } from '../sync-budget.ts';
+import { createSyncBudget } from '../../vault/sync-budget.ts';
 
 import { currentItem } from './current-item.ts';
 

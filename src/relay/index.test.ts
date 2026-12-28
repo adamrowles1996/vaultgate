@@ -13,6 +13,7 @@ import {
   relayVault,
   SCOPED_COLLECTION,
 } from '../test-support/relay-fixtures.ts';
+import { createSyncBudget } from '../vault/sync-budget.ts';
 
 import { createRelay } from './index.ts';
 
@@ -65,6 +66,7 @@ function relay(
     listen: LISTEN,
     vault: relayVault(),
     requestSync: () => Promise.resolve(ok(undefined)),
+    syncBudget: createSyncBudget(() => 0),
     audit: new RecordingSink(),
     logger: captureLogger().logger,
     now: () => 0,

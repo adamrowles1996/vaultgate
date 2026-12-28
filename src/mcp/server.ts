@@ -18,9 +18,9 @@ import { ALL_TOOLS } from './tools/index.ts';
 import type { ActionsEngine } from '../actions/engine.ts';
 import type { AuditEvent, AuditSink } from '../audit/event.ts';
 import type { VerifiedToken } from '../auth/token-types.ts';
-import type { RateLimiter } from '../net/rate-limit.ts';
 import type { Result } from '../result.ts';
 import type { VaultClient } from '../vault/client.ts';
+import type { SyncBudget } from '../vault/sync-budget.ts';
 
 const VAULT_INSTRUCTIONS =
   'vaultgate exposes one Bitwarden vault. Read tools return metadata only; get_secret is the ' +
@@ -79,7 +79,7 @@ export interface ServerDependencies {
   /**
   MCP-27: shared by every client, so it outlives the call.
   */
-  readonly syncBudget: RateLimiter;
+  readonly syncBudget: SyncBudget;
   /**
   MCP-26: `VAULTGATE_ENABLE_PERMANENT_DELETE`.
   */

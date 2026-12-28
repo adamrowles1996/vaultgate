@@ -121,11 +121,13 @@ join this surface only on a deployment that enables the layer, for tokens with a
   new one. Without the sync, a collection somebody added or removed since the last one would be
   undone. If the sync fails nothing is written. An item already in the collection is returned
   unchanged, without a write. The result is the item's summary, never a secret value. No tool removes an item from a collection.
-- **MCP-27** A tool that syncs the vault before it writes (`update_item` when it is given `totp`, `add_item_to_collection` and `delete_trashed_item`) draws on one budget shared by
-  every client: five such calls, then one more every 90 seconds. Past it the call is refused with
-  `rate_limited`, before the sync, and changes nothing. `bw` signs in again for every sync that
-  finds a change, and a server limits sign-ins (Vaultwarden: ten, then one a minute). Past that
-  limit `bw serve` exits, and the vault is unavailable to everyone until it is back.
+- **MCP-27** A tool that syncs the vault before it writes (`update_item` when it is given `totp`,
+  `add_item_to_collection` and `delete_trashed_item`) draws on one budget shared by every client and
+  by the credential relay's `/sync` (RELAY-13): five syncs, then one more every 90 seconds. Past it
+  the tool is refused with `rate_limited`, before the sync, and changes nothing. `bw` signs in again
+  for every sync that finds a change, and a server limits sign-ins (Vaultwarden: ten, then one a
+  minute). Past that limit `bw serve` exits, and the vault is unavailable to everyone until it is
+  back. Scheduled syncs and the operator's own "sync now" do not draw on it.
 - **MCP-21** `search_items` pages through every item a search matches. Results are ordered by
   item id, compared code unit by code unit; `limit` sets the page size (default 50, at most
   100). When more items match, the result has `truncated: true` and a `next_cursor`; calling

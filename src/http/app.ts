@@ -12,6 +12,7 @@ import type { Config } from '../config/index.ts';
 import type { Identity, IdentityVariables } from '../identity/index.ts';
 import type { Logger } from '../logger.ts';
 import type { VaultClient } from '../vault/client.ts';
+import type { SyncBudget } from '../vault/sync-budget.ts';
 
 interface AppEnvironment {
   readonly Variables: RequestIdVariables & IdentityVariables;
@@ -52,6 +53,10 @@ export interface AppDependencies {
   readonly vaultClient: VaultClient;
   readonly tokenVerifier: TokenVerifier;
   readonly auditSink: AuditSink;
+  /**
+  MCP-27: the one budget for syncs that callers cause, shared with the credential relay.
+  */
+  readonly syncBudget: SyncBudget;
   /**
   Injected clock for rate limits and audit timestamps; defaults to the wall clock.
   */
@@ -118,6 +123,7 @@ export function createApp(dependencies: AppDependencies): App {
       vaultClient: dependencies.vaultClient,
       tokenVerifier: dependencies.tokenVerifier,
       auditSink: dependencies.auditSink,
+      syncBudget: dependencies.syncBudget,
       now: dependencies.now ?? Date.now,
       engine: dependencies.engine,
     }),

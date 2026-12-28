@@ -534,13 +534,13 @@ every code has one fixed message and `detail` is the only variable part.
 
 ## Limits
 
-| Limit                  | Value                                                                                                                                                                                               |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tool calls per token   | 120 per minute; `429` with `Retry-After` beyond it.                                                                                                                                                 |
-| Writes that sync first | 5, then one every 90 seconds, for all clients together; `rate_limited` beyond it (`update_item` when it is given `totp`, `add_item_to_collection`, `delete_trashed_item` and the credential relay). |
-| Search results         | 50 per call; `truncated: true` signals more.                                                                                                                                                        |
-| Request body           | 256 KiB; `413` beyond it.                                                                                                                                                                           |
-| Access token           | 1 hour by default (`VAULTGATE_ACCESS_TOKEN_TTL`).                                                                                                                                                   |
+| Limit                  | Value                                                                                                                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool calls per token   | 120 per minute; `429` with `Retry-After` beyond it.                                                                                                                                                                   |
+| Writes that sync first | 5, then one every 90 seconds, for all clients together; `rate_limited` beyond it (`update_item` when it is given `totp`, `add_item_to_collection` and `delete_trashed_item`). The credential relay's syncs count too. |
+| Search results         | 50 per call; `truncated: true` signals more.                                                                                                                                                                          |
+| Request body           | 256 KiB; `413` beyond it.                                                                                                                                                                                             |
+| Access token           | 1 hour by default (`VAULTGATE_ACCESS_TOKEN_TTL`).                                                                                                                                                                     |
 
 ## Error codes
 

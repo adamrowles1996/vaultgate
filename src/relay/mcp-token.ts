@@ -7,7 +7,7 @@
  */
 import { failure, type RelayReply, success } from './responses.ts';
 
-import type { Caller } from './handlers.ts';
+import type { Caller } from './audit.ts';
 import type { AuditSink } from '../audit/event.ts';
 
 /**

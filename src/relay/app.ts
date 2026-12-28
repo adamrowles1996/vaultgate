@@ -11,7 +11,6 @@ import { Hono, type Context } from 'hono';
 import { createRateLimiter, type RateLimiter } from '../net/rate-limit.ts';
 
 import {
-  type Caller,
   handleItem,
   handleList,
   handleScalar,
@@ -25,6 +24,7 @@ import { handleMcpToken, type IssueMcpToken } from './mcp-token.ts';
 import { failure, FORBIDDEN, type RelayReply, UNKNOWN_ROUTE } from './responses.ts';
 import { admissionProblem, type WhoIs, type TailnetPeer } from './whois.ts';
 
+import type { Caller } from './audit.ts';
 import type { RelayRegistrations } from '../auth/relay-registration.ts';
 import type { RelayListen } from '../config/relay.ts';
 import type { Logger } from '../logger.ts';

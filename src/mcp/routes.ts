@@ -12,7 +12,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 
-import { FixedWindowRateLimiter, type RateLimiter } from '../net/rate-limit.ts';
+import { FixedWindowRateLimiter } from '../net/rate-limit.ts';
 import { enabledScopes } from '../scopes/registry.ts';
 
 import { authenticate, type BearerVerdict } from './bearer.ts';
@@ -29,7 +29,6 @@ import {
   type ScopeRequirement,
 } from './scopes.ts';
 import { type CallContext, createVaultMcpServer } from './server.ts';
-import { createSyncBudget } from './sync-budget.ts';
 
 import type { ActionsEngine } from '../actions/engine.ts';
 import type { AuditSink } from '../audit/event.ts';
@@ -37,6 +36,7 @@ import type { TokenVerifier } from '../auth/token-types.ts';
 import type { Config } from '../config/index.ts';
 import type { Logger } from '../logger.ts';
 import type { VaultClient } from '../vault/client.ts';
+import type { SyncBudget } from '../vault/sync-budget.ts';
 import type { RequestIdVariables } from 'hono/request-id';
 
 export interface McpRouteDependencies {
@@ -45,6 +45,10 @@ export interface McpRouteDependencies {
   readonly vaultClient: VaultClient;
   readonly tokenVerifier: TokenVerifier;
   readonly auditSink: AuditSink;
+  /**
+  MCP-27: shared with the credential relay.
+  */
+  readonly syncBudget: SyncBudget;
   readonly now: () => number;
   /**
   The actions engine, present only when the layer is enabled (ACT-73).
@@ -95,7 +99,6 @@ function guardMiddleware(config: Config): MiddlewareHandler<McpEnvironment> {
 interface Gate {
   readonly dependencies: McpRouteDependencies;
   readonly limiter: FixedWindowRateLimiter;
-  readonly syncBudget: RateLimiter;
   readonly metadataUrl: string;
 }
 
@@ -189,7 +192,7 @@ function serve(gate: Gate, context: McpContext, exchange: Exchange): Promise<Res
     now,
     engine: gate.dependencies.engine,
     writeOrganizations: config.writeOrganizations,
-    syncBudget: gate.syncBudget,
+    syncBudget: gate.dependencies.syncBudget,
     enablePermanentDelete: config.enablePermanentDelete,
   };
   const handler = createMcpHandler(() => createVaultMcpServer(server, callContext), {
@@ -217,7 +220,6 @@ export function createMcpRoutes(dependencies: McpRouteDependencies): Hono<McpEnv
       windowMs: ONE_MINUTE_MS,
       now,
     }),
-    syncBudget: createSyncBudget(now),
     metadataUrl: resourceUrls(config).metadata,
   };
   const app = new Hono<McpEnvironment>();

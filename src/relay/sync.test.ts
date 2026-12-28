@@ -1,13 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { fail, ok, type Result } from '../result.ts';
+import { SCOPES } from '../scopes/registry.ts';
+import { callTool } from '../test-support/mcp-client.ts';
 import {
   PEER,
   RELAY_HOST,
+  RELAY_ID,
   relayHarness,
   type RelayHarness,
+  relayStatus,
 } from '../test-support/relay-fixtures.ts';
+import { createTestApp } from '../test-support/test-app.ts';
 import { VaultError } from '../vault/client.ts';
+import { createSyncBudget } from '../vault/sync-budget.ts';
 
 import { RELAY_SYNC_INTERVAL_MS } from './sync.ts';
 
@@ -30,6 +36,11 @@ async function postSync(harness: RelayHarness): Promise<{ status: number; body: 
 async function syncStatus(harness: RelayHarness): Promise<number> {
   const answer = await postSync(harness);
   return answer.status;
+}
+
+async function syncTitle(harness: RelayHarness): Promise<unknown> {
+  const { body } = await postSync(harness);
+  return (body as { data: { title: string } }).data.title;
 }
 
 /**
@@ -148,5 +159,54 @@ describe('relay sync', () => {
     harness.vault.failWith(UNAVAILABLE);
     harness.advance(RELAY_SYNC_INTERVAL_MS);
     expect(await syncStatus(harness)).toBe(503);
+  });
+
+  it('RELAY-13 answers reads from the copy it has, and says so, once the budget is spent', async () => {
+    const sync = countingSync(SYNCED);
+    const harness = relayHarness({ requestSync: sync.requestSync });
+    for (let call = 0; call < 5; call += 1) {
+      expect(await syncTitle(harness)).toBe('Syncing complete.');
+      harness.advance(RELAY_SYNC_INTERVAL_MS);
+    }
+    expect(await postSync(harness)).toStrictEqual({
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          object: 'message',
+          title: 'No sync ran: too many recently. Reads answer from the last synced copy.',
+          message: null,
+        },
+      },
+    });
+    expect(sync.count()).toBe(5);
+    expect(lastSyncEvent(harness)).toStrictEqual({
+      action: 'relay.sync',
+      outcome: 'ok',
+      details: { node: PEER.node, skipped: true },
+    });
+    const path = `/object/password/${RELAY_ID.database}`;
+    expect(await relayStatus(harness, path)).toBe(200);
+    expect(await relayStatus(harness, '/list/object/items?search=Example')).toBe(200);
+    harness.advance(90_000);
+    expect(await syncTitle(harness)).toBe('Syncing complete.');
+    expect(sync.count()).toBe(6);
+  });
+
+  it('MCP-27 RELAY-13 shares one budget with the tools that sync', async () => {
+    const syncBudget = createSyncBudget(() => 0);
+    const harness = relayHarness({ syncBudget });
+    const { app, verifier } = createTestApp({ syncBudget });
+    const token = verifier.issue({ scopes: [...SCOPES] });
+    const seed = { item_id: 'item-login', totp: 'A2B3C4D5E6F7A2B3', replace_totp: true };
+    for (let call = 0; call < 4; call += 1) {
+      await postSync(harness);
+      harness.advance(RELAY_SYNC_INTERVAL_MS);
+    }
+    const last = await callTool(app, 'update_item', seed, { token });
+    expect(last.isError).toBe(false);
+    const refused = await callTool(app, 'update_item', seed, { token });
+    expect(refused.text).toContain('rate_limited');
+    expect(await syncTitle(harness)).toContain('No sync ran');
   });
 });

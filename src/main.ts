@@ -23,6 +23,7 @@ import { createAuthorizationServer } from './oauth/server.ts';
 import { createRelay } from './relay/index.ts';
 import { startRelayListener } from './relay/listener.ts';
 import { openStore } from './storage/index.ts';
+import { createSyncBudget } from './vault/sync-budget.ts';
 import { VERSION } from './version.ts';
 
 const loaded = loadConfig(process.env);
@@ -193,6 +194,9 @@ const identity = createIdentity({
 });
 identity.bootstrap.ensureToken();
 
+// MCP-27, RELAY-13: one budget for every sync a caller causes.
+const syncBudget = createSyncBudget(Date.now);
+
 const app = createApp({
   config,
   logger,
@@ -215,6 +219,7 @@ const app = createApp({
     };
   },
   vaultClient: vault.client,
+  syncBudget,
   auditSink,
   tokenVerifier: authorization.tokenVerifier,
   oauth: authorization.routes,
@@ -241,6 +246,7 @@ const relayListener =
             listen: relayListen,
             vault: vault.client,
             requestSync: () => vaultConnection.sync(),
+            syncBudget,
             audit: auditSink,
             logger,
             now: Date.now,
