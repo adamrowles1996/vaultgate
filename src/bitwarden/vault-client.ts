@@ -27,7 +27,15 @@ import {
   statusDataSchema,
   stringDataSchema,
 } from './types.ts';
-import { createFolder, createItem, moveItem, trashItem, updateItem } from './writes.ts';
+import {
+  addItemToCollection,
+  createFolder,
+  createItem,
+  moveItem,
+  readSyncedItem,
+  trashItem,
+  updateItem,
+} from './writes.ts';
 
 import type { Clock } from './clock.ts';
 import type {
@@ -182,6 +190,11 @@ export class BwServeVaultClient implements VaultClient {
     return raw.ok ? ok(summariseItem(raw.value)) : raw;
   }
 
+  async currentItem(id: string): VaultResult<ItemSummary> {
+    const synced = await this.sync();
+    return synced.ok ? readSyncedItem({ api: this.#api, clock: this.#clock }, id) : synced;
+  }
+
   async getSecret(id: string, field: SecretField): VaultResult<SecretValue> {
     switch (field.kind) {
       case 'password':
@@ -265,6 +278,10 @@ export class BwServeVaultClient implements VaultClient {
 
   moveItem(id: string, collection: Collection): VaultResult<ItemSummary> {
     return moveItem({ api: this.#api, clock: this.#clock }, id, collection);
+  }
+
+  addToCollection(id: string, collection: Collection): VaultResult<ItemSummary> {
+    return addItemToCollection({ api: this.#api, clock: this.#clock }, id, collection);
   }
 
   createFolder(name: string): VaultResult<Folder> {

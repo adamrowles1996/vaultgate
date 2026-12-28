@@ -12,7 +12,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 
-import { FixedWindowRateLimiter } from '../net/rate-limit.ts';
+import { FixedWindowRateLimiter, type RateLimiter } from '../net/rate-limit.ts';
 import { enabledScopes } from '../scopes/registry.ts';
 
 import { authenticate, type BearerVerdict } from './bearer.ts';
@@ -29,6 +29,7 @@ import {
   type ScopeRequirement,
 } from './scopes.ts';
 import { type CallContext, createVaultMcpServer } from './server.ts';
+import { createSyncBudget } from './sync-budget.ts';
 
 import type { ActionsEngine } from '../actions/engine.ts';
 import type { AuditSink } from '../audit/event.ts';
@@ -94,6 +95,7 @@ function guardMiddleware(config: Config): MiddlewareHandler<McpEnvironment> {
 interface Gate {
   readonly dependencies: McpRouteDependencies;
   readonly limiter: FixedWindowRateLimiter;
+  readonly syncBudget: RateLimiter;
   readonly metadataUrl: string;
 }
 
@@ -187,6 +189,7 @@ function serve(gate: Gate, context: McpContext, exchange: Exchange): Promise<Res
     now,
     engine: gate.dependencies.engine,
     writeOrganizations: config.writeOrganizations,
+    syncBudget: gate.syncBudget,
   };
   const handler = createMcpHandler(() => createVaultMcpServer(server, callContext), {
     onerror: (error) => {
@@ -213,6 +216,7 @@ export function createMcpRoutes(dependencies: McpRouteDependencies): Hono<McpEnv
       windowMs: ONE_MINUTE_MS,
       now,
     }),
+    syncBudget: createSyncBudget(now),
     metadataUrl: resourceUrls(config).metadata,
   };
   const app = new Hono<McpEnvironment>();

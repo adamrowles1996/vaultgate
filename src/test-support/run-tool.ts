@@ -4,26 +4,30 @@ import type { Tool, ToolFailure, ToolSettings } from '../mcp/tools/definition.ts
 import type { Result } from '../result.ts';
 import type { VaultClient } from '../vault/client.ts';
 
-const NO_TOOL_SETTINGS: ToolSettings = { writeOrganizations: [] };
+const DEFAULT_SETTINGS: ToolSettings = {
+  writeOrganizations: [],
+  syncBudget: { take: () => ({ allowed: true }) },
+};
 
 /**
  * Validates raw arguments exactly as the SDK would (defaults applied), then
- * runs the tool; no organisation is writable unless `settings` says so.
+ * runs the tool; no organisation is writable, and syncs are not
+ * limited, unless `settings` says otherwise.
  */
 function runTool(
   tool: Tool,
   vault: VaultClient,
   input: unknown,
-  settings: ToolSettings,
+  settings: Partial<ToolSettings>,
 ): Promise<Result<Record<string, unknown>, ToolFailure>> {
-  return tool.run(vault, tool.inputSchema.parse(input), settings);
+  return tool.run(vault, tool.inputSchema.parse(input), { ...DEFAULT_SETTINGS, ...settings });
 }
 
 export async function runOk(
   tool: Tool,
   vault: VaultClient,
   input: unknown,
-  settings: ToolSettings = NO_TOOL_SETTINGS,
+  settings: Partial<ToolSettings> = {},
 ): Promise<Record<string, unknown>> {
   return unwrapOk(await runTool(tool, vault, input, settings));
 }
@@ -32,7 +36,7 @@ export async function runFail(
   tool: Tool,
   vault: VaultClient,
   input: unknown,
-  settings: ToolSettings = NO_TOOL_SETTINGS,
+  settings: Partial<ToolSettings> = {},
 ): Promise<ToolFailure> {
   return unwrapFail(await runTool(tool, vault, input, settings));
 }
@@ -41,7 +45,7 @@ export async function failureCode(
   tool: Tool,
   vault: VaultClient,
   input: unknown,
-  settings: ToolSettings = NO_TOOL_SETTINGS,
+  settings: Partial<ToolSettings> = {},
 ): Promise<string> {
   const failure = await runFail(tool, vault, input, settings);
   return failure.code;

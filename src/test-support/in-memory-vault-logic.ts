@@ -114,6 +114,7 @@ export function mergedSecrets(existing: ItemSecrets, patch: ItemPatch): ItemSecr
   return {
     ...existing,
     ...(patch.login?.password !== undefined && { password: patch.login.password }),
+    ...(patch.login?.totp !== undefined && { totpSeed: patch.login.totp }),
     ...(patch.notes !== undefined && { notes: patch.notes }),
     ...(patch.customFields !== undefined && {
       hiddenFields: { ...existing.hiddenFields, ...writtenFields(patch) },
@@ -150,6 +151,7 @@ export function mergedLogin(
         username: patch.login?.username ?? existing.username,
         uris: patch.login?.uris ?? existing.uris,
         hasPassword: secrets.password !== undefined,
+        hasTotp: secrets.totpSeed !== undefined,
       };
 }
 
@@ -159,7 +161,7 @@ export function newLogin(item: NewItem, secrets: ItemSecrets): ItemSummary['logi
         username: item.login?.username ?? null,
         uris: item.login?.uris ?? [],
         hasPassword: secrets.password !== undefined,
-        hasTotp: false,
+        hasTotp: secrets.totpSeed !== undefined,
       }
     : null;
 }

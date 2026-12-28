@@ -1,5 +1,5 @@
 /**
- * Writing items into an organisation (MCP-19, MCP-20). The agent names a
+ * Writing items into an organisation (MCP-19, MCP-20, MCP-25). The agent names a
  * collection; vaultgate finds its organisation in `list_collections` and
  * writes there only when the operator lists that organisation in
  * `VAULTGATE_WRITE_ORGANIZATIONS`. Which shared space an agent may add to is
@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { fail, ok, type Result } from '../../result.ts';
 import { VaultError } from '../../vault/client.ts';
 
+import { currentItem } from './current-item.ts';
 import {
   defineTool,
   type Tool,
@@ -21,7 +22,7 @@ import {
 } from './definition.ts';
 import { itemIdSchema, itemSummarySchema, toItemSummaryOutput } from './schemas.ts';
 
-import type { Collection, VaultClient } from '../../vault/client.ts';
+import type { Collection, ItemSummary, VaultClient } from '../../vault/client.ts';
 
 export const collectionIdSchema = z
   .string()
@@ -101,6 +102,64 @@ export const toolMoveItemToCollection: Tool = defineTool({
   annotations: { ...WRITE, title: 'Move item to collection' },
   inputSchema: moveInput,
   outputSchema: moveOutput,
-  auditReference: (input) => ({ itemId: input.item_id }),
+  auditReference: (input) => ({ itemId: input.item_id, collectionId: input.collection_id }),
   run: runMove,
+});
+
+/**
+ * MCP-25: only an item already in the collection's own organisation, and not
+ * trashed, can be added to it. `bw` replaces an item's whole list of
+ * collections, so it must be the server's list that is sent back, not an
+ * older local one: that would undo what somebody changed since.
+ */
+function sharedItem(item: ItemSummary, collection: Collection): Result<ItemSummary, ToolFailure> {
+  if (item.organizationId !== collection.organizationId) {
+    return fail(
+      new ToolError(
+        'item_not_in_organization',
+        "the item is not in the collection's organisation; move_item_to_collection moves one " +
+          "of the account's own items there",
+      ),
+    );
+  }
+  return item.deletedDate === null
+    ? ok(item)
+    : fail(new ToolError('item_in_trash', 'the item is in the trash'));
+}
+
+const runAdd: ToolRun<typeof moveInput, typeof moveOutput> = async (vault, input, settings) => {
+  const collection = await writableCollection(vault, settings, input.collection_id);
+  if (!collection.ok) {
+    return collection;
+  }
+  const current = await currentItem(vault, input.item_id, settings);
+  if (!current.ok) {
+    return current;
+  }
+  const item = sharedItem(current.value, collection.value);
+  if (!item.ok) {
+    return item;
+  }
+  const added = item.value.collectionIds.includes(collection.value.id)
+    ? item
+    : await vault.addToCollection(item.value.id, collection.value);
+  return added.ok ? ok({ item: toItemSummaryOutput(added.value) }) : added;
+};
+
+export const toolAddItemToCollection: Tool = defineTool({
+  name: 'add_item_to_collection',
+  description:
+    'Adds one organisation item to a further collection of the same organisation, so the people ' +
+    'with access to that collection can use it too, and returns its summary with every ' +
+    'collection_id it is now in; never a secret value. It syncs the vault first and never takes ' +
+    'the item out of a collection, and an item already in that one is returned unchanged. Use list_collections ' +
+    "for a collection_id, and move_item_to_collection for an item in the account's own vault. " +
+    "Refused with policy_denied when the operator does not let items be written into the collection's " +
+    'organisation, item_not_in_organization when the item is not in that organisation, and ' +
+    'item_in_trash for a trashed item.',
+  annotations: { ...WRITE, idempotentHint: true, title: 'Add item to collection' },
+  inputSchema: moveInput,
+  outputSchema: moveOutput,
+  auditReference: (input) => ({ itemId: input.item_id, collectionId: input.collection_id }),
+  run: runAdd,
 });

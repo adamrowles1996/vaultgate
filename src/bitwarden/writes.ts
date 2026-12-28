@@ -9,7 +9,7 @@ import { ok, type Result } from '../result.ts';
 
 import { type Clock, sleep } from './clock.ts';
 import { newItemBody, patchedItemBody, summariseItem, withFieldEdits } from './items.ts';
-import { itemPath, movePath } from './requests.ts';
+import { itemCollectionsPath, itemPath, movePath } from './requests.ts';
 import { itemSchema, type RawItem } from './types.ts';
 
 import type { BwServeApi } from './api.ts';
@@ -24,6 +24,7 @@ import type {
 
 const READ_AFTER_WRITE_BUDGET_MS = 5000;
 const READ_AFTER_WRITE_POLL_MS = 100;
+const READ_AFTER_SYNC_BUDGET_MS = 2000;
 
 const createdFolderSchema = z.object({ id: z.string(), name: z.string() });
 const anyDataSchema = z.unknown();
@@ -55,8 +56,9 @@ async function awaitRevision(
   { api, clock }: WriteContext,
   id: string,
   isVisible: (item: RawItem) => boolean,
+  budgetMs = READ_AFTER_WRITE_BUDGET_MS,
 ): RawResult {
-  const deadline = clock.now() + READ_AFTER_WRITE_BUDGET_MS;
+  const deadline = clock.now() + budgetMs;
   for (;;) {
     const current = await readItem(api, id);
     if (isSettled(current, isVisible) || clock.now() >= deadline) {
@@ -64,6 +66,19 @@ async function awaitRevision(
     }
     await sleep(clock, READ_AFTER_WRITE_POLL_MS).done;
   }
+}
+
+/**
+ * VAULT-22: an item straight after a sync. `bw serve` answers `/sync` a moment
+ * before it has put the new copy in place, and until then an item that exists
+ * can read as `not_found`, so that answer is believed only once it lasts.
+ */
+export async function readSyncedItem(
+  context: WriteContext,
+  id: string,
+): Promise<Result<ItemSummary, VaultError>> {
+  const item = await awaitRevision(context, id, () => true, READ_AFTER_SYNC_BUDGET_MS);
+  return item.ok ? ok(summariseItem(item.value)) : item;
 }
 
 async function summariseWhenVisible(
@@ -153,6 +168,38 @@ export async function moveItem(
     context,
     id,
     (raw) => raw.organizationId === collection.organizationId,
+  );
+  return visible.ok ? ok(summariseItem(visible.value)) : visible;
+}
+
+/**
+ * MCP-25: `bw serve` replaces the whole list, so the collections the item is
+ * in are read just before and sent back with the new one; then a wait until
+ * the item reads as a member (VAULT-10). The caller syncs first, so that the
+ * list read here is the server's.
+ */
+export async function addItemToCollection(
+  context: WriteContext,
+  id: string,
+  collection: Collection,
+): Promise<Result<ItemSummary, VaultError>> {
+  const before = await readItem(context.api, id);
+  if (!before.ok) {
+    return before;
+  }
+  const current = summariseItem(before.value).collectionIds;
+  const added = await context.api.call({
+    method: 'PUT',
+    path: itemCollectionsPath(id),
+    body: [...current, collection.id],
+    schema: anyDataSchema,
+    rejectedCode: 'invalid_item',
+  });
+  if (!added.ok) {
+    return added;
+  }
+  const visible = await awaitRevision(context, id, (raw) =>
+    summariseItem(raw).collectionIds.includes(collection.id),
   );
   return visible.ok ? ok(summariseItem(visible.value)) : visible;
 }

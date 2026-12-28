@@ -3,7 +3,8 @@
  * `src/scopes/registry.ts`.
  *
  * No scope implies another (OAUTH-36); a tool needs exactly the scopes
- * listed here, and `create_item`/`update_item` with an explicit password,
+ * listed here, and `create_item`/`update_item` with an explicit password or
+ * one-time-code seed (MCP-24),
  * like `update_item` writing a hidden custom-field value (MCP-17),
  * additionally need `vault:reveal` because the agent is handling secret
  * material.
@@ -22,6 +23,7 @@ export const TOOL_NAMES = [
   'create_item',
   'update_item',
   'move_item_to_collection',
+  'add_item_to_collection',
   'trash_item',
   'create_folder',
 ] as const;
@@ -40,6 +42,7 @@ export const TOOL_SCOPES: Readonly<Record<ToolName, Scope>> = {
   create_item: 'vault:write',
   update_item: 'vault:write',
   move_item_to_collection: 'vault:write',
+  add_item_to_collection: 'vault:write',
   trash_item: 'vault:write',
   create_folder: 'vault:write',
 };
@@ -72,12 +75,15 @@ function hasSecretFieldValue(input: unknown): boolean {
   );
 }
 
-function hasExplicitPassword(input: unknown): boolean {
+/**
+An explicit password, or a one-time-code seed (MCP-24).
+*/
+function hasExplicitLoginSecret(input: unknown): boolean {
   return (
     typeof input === 'object' &&
     input !== null &&
-    'password' in input &&
-    typeof input.password === 'string'
+    (('password' in input && typeof input.password === 'string') ||
+      ('totp' in input && typeof input.totp === 'string'))
   );
 }
 
@@ -99,7 +105,7 @@ export interface ScopeRequirement {
 export function requiredScopes(tool: ToolName, input: unknown): ScopeRequirement {
   const base = TOOL_SCOPES[tool];
   const requiresReveal =
-    ((tool === 'update_item' || tool === 'create_item') && hasExplicitPassword(input)) ||
+    ((tool === 'update_item' || tool === 'create_item') && hasExplicitLoginSecret(input)) ||
     (tool === 'update_item' && hasSecretFieldValue(input));
   return { scopes: requiresReveal ? [base, 'vault:reveal'] : [base], mode: 'all' };
 }

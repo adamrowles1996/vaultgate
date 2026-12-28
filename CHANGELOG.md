@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `create_item` and `update_item` take `totp`, the seed for a login's one-time codes (MCP-24). Like
+  an explicit password it needs `vault:reveal` as well as `vault:write`, and it is never returned,
+  logged or audited. A value that is not a usable seed is refused, and `update_item` replaces a
+  seed the item already has only with `replace_totp: true`.
+- `add_item_to_collection` adds an organisation's item to one more collection of the same
+  organisation, keeping the ones it is in (MCP-25). It syncs first, so a change made elsewhere is
+  not undone. It writes only into organisations listed in
+  `VAULTGATE_WRITE_ORGANIZATIONS`.
+- Writes that sync the vault first share a budget of five, then one every 90 seconds (MCP-27).
+  Without it, a batch could use up the server's sign-in limit, which stops `bw serve`.
+- The audit event of `move_item_to_collection` and `add_item_to_collection` names the collection
+  (MCP-13).
+
 ### Fixed
 
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
