@@ -34,9 +34,10 @@ human-readable `content` text. Names are stable API.
 | `get_secret`              | `vault:reveal`   | The value of exactly one secret field: `password`, `totp` (current code + seconds remaining), `notes`, `card.number`, `card.code`, `identity.*`, `sshKey.privateKey`, `login.uri.<n>` (MCP-23), or a named hidden custom field. |
 | `generate_password`       | `vault:generate` | Random password with length and character-class options; nothing is stored.                                                                                                                                                     |
 | `generate_passphrase`     | `vault:generate` | Diceware-style passphrase with word count and separator options.                                                                                                                                                                |
-| `create_item`             | `vault:write`    | Create a login or secure note. Accepts an optional `generate_password: true` to have vaultgate fill the password without the agent ever seeing it, and an optional `collection_id` (MCP-19).                                    |
-| `update_item`             | `vault:write`    | Partial update of name, username, URIs, notes, folder, favourite and custom fields (MCP-17); `password` only via `generate_password: true` or explicit value with `vault:reveal` also held.                                     |
+| `create_item`             | `vault:write`    | Create a login or secure note. Accepts an optional `generate_password: true` to have vaultgate fill the password without the agent ever seeing it, an optional `totp` seed (MCP-24) and an optional `collection_id` (MCP-19).   |
+| `update_item`             | `vault:write`    | Partial update of name, username, URIs, notes, folder, favourite and custom fields (MCP-17); `password` only via `generate_password: true` or explicit value with `vault:reveal` also held, and `totp` the same (MCP-24).       |
 | `move_item_to_collection` | `vault:write`    | Move an item from the account's own vault into an organisation collection (MCP-20).                                                                                                                                             |
+| `add_item_to_collection`  | `vault:write`    | Add an organisation's item to one more collection of the same organisation (MCP-25).                                                                                                                                            |
 | `trash_item`              | `vault:write`    | Soft delete (moves to trash).                                                                                                                                                                                                   |
 | `delete_trashed_item`     | `vault:write`    | Permanently delete one item in the trash for at least 7 days, named by id and exact name. Exists only when `VAULTGATE_ENABLE_PERMANENT_DELETE` is on (MCP-26).                                                                  |
 | `create_folder`           | `vault:write`    | Create a folder.                                                                                                                                                                                                                |
@@ -100,7 +101,27 @@ join this surface only on a deployment that enables the layer, for tokens with a
   sync fails nothing is deleted. It answers `deleted: true` only once the item can no longer be read;
   if it still can after five seconds the call is a `vault_protocol_error`. Every call, refused or
   not, is audited with the item id (MCP-13).
-- **MCP-27** A tool that syncs the vault before it writes (`delete_trashed_item`) draws on one budget shared by
+- **MCP-24** `create_item` and `update_item` take `totp`, the seed for a login's one-time codes: a
+  base32 key of at least 16 characters (spaces and hyphens between groups are allowed), an
+  `otpauth://totp` address with such a key as its `secret`, or a `steam://` key. Anything else is
+  refused as invalid input, without being repeated, because a mistyped seed would be stored and
+  then give wrong codes. A seed is secret material: like an explicit password it needs
+  `vault:reveal` as well, and no tool returns it (MCP-11). Only a login holds a seed; for any other
+  item the call is refused with `conflicting_arguments` and changes nothing. `update_item` syncs the
+  vault before it looks at the item. When the item already has a seed it refuses with
+  `totp_already_set`, changing nothing, unless the call also gives `replace_totp: true`: nothing
+  keeps the old seed, and losing it can lock an account out for good. If the sync fails nothing is
+  written. The username, password and addresses stay as they are.
+- **MCP-25** `add_item_to_collection` takes an `item_id` and a `collection_id` and adds an
+  organisation's item to one more collection of the same organisation. The collection is checked
+  exactly as in MCP-19, first. An item that is not in that collection's organisation, one in the
+  account's own vault included, is refused with `item_not_in_organization`, and a trashed one with
+  `item_in_trash`; neither changes anything. The item stays in every collection it is in: `bw`
+  replaces the whole list, so vaultgate syncs the vault, reads the list and sends it back with the
+  new one. Without the sync, a collection somebody added or removed since the last one would be
+  undone. If the sync fails nothing is written. An item already in the collection is returned
+  unchanged, without a write. The result is the item's summary, never a secret value. No tool removes an item from a collection.
+- **MCP-27** A tool that syncs the vault before it writes (`update_item` when it is given `totp`, `add_item_to_collection` and `delete_trashed_item`) draws on one budget shared by
   every client: five such calls, then one more every 90 seconds. Past it the call is refused with
   `rate_limited`, before the sync, and changes nothing. `bw` signs in again for every sync that
   finds a change, and a server limits sign-ins (Vaultwarden: ten, then one a minute). Past that
@@ -180,8 +201,8 @@ join this surface only on a deployment that enables the layer, for tokens with a
   | vaultgate    | `vg_ac_`, `vg_at_`, `vg_rt_` + 43                                                                                                              |
   | Any (signed) | A JSON Web Token: three parts, the first two starting `eyJ`, the first decoding to a JSON object with a string `alg`, the signature 16 or more |
 
-- **MCP-10** Tool inputs that may contain a secret (`update_item.password` and the values in
-  `update_item.set_fields`) are marked and
+- **MCP-10** Tool inputs that may contain a secret (`password` and `totp` in `create_item` and
+  `update_item`, and the values in `update_item.set_fields`) are marked and
   excluded from logs and audit payloads.
 - **MCP-11** `get_secret` for `totp` returns the current code and its remaining validity, never the
   TOTP seed.
@@ -193,8 +214,9 @@ join this surface only on a deployment that enables the layer, for tokens with a
 - **MCP-13** Every tool call appends one audit event: timestamp, client id, client name, operator
   id, token id (first 12 hex of the hash), tool, outcome (`ok` | `denied` | `error:<code>`),
   item id if any, field name for `get_secret`, duration in ms, request id, source IP. Never the
-  arguments or results. `move_item_to_collection` records its item id like `update_item` and
-  `trash_item`.
+  other arguments, and never the results. `move_item_to_collection` and `add_item_to_collection`
+  record their item id like `update_item` and `trash_item`, and the collection id in the event's
+  details, so the trail shows where an item was shared.
 - **MCP-14** Authorization events are audited too: login success/failure, consent granted/denied,
   token issued/refreshed/revoked, client registered, recovery code used, bootstrap consumed.
 - **MCP-15** Audit rows are append-only from the application's point of view (no update/delete

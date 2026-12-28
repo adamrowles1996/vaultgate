@@ -13,8 +13,8 @@ const DEFAULT_SETTINGS: ToolSettings = {
 
 /**
  * Validates raw arguments exactly as the SDK would (defaults applied), then
- * runs the tool; no organisation is writable, and the time is `FIXED_NOW`,
- * unless `settings` says otherwise.
+ * runs the tool; no organisation is writable, syncs are not limited, and the
+ * time is `FIXED_NOW`, unless `settings` says otherwise.
  */
 function runTool(
   tool: Tool,

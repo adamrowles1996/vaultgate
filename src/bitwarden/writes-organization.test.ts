@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { FakeBwServe } from '../test-support/fake-bw-serve.ts';
-import { FIXTURE_IDS } from '../test-support/fake-vault-fixture.ts';
+import { CANARY, FIXTURE_IDS } from '../test-support/fake-vault-fixture.ts';
 import { ManualClock } from '../test-support/manual-clock.ts';
 import { unwrapFail, unwrapOk } from '../test-support/result.ts';
 
@@ -88,5 +88,94 @@ describe('moveItem', () => {
     const { client } = clientFor(fake);
     const error = unwrapFail(await client.moveItem(FIXTURE_IDS.secureNote, SHARED));
     expect(error.code).toBe('vault_protocol_error');
+  });
+});
+
+describe('addToCollection', () => {
+  const FURTHER = { ...SHARED, id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', name: 'Further' };
+  const ADD_PATH = `/object/item-collections/${FIXTURE_IDS.secureNote}`;
+
+  async function sharedNote(): Promise<{ fake: FakeBwServe; client: BwServeVaultClient }> {
+    const fake = new FakeBwServe();
+    const { client } = clientFor(fake);
+    unwrapOk(await client.moveItem(FIXTURE_IDS.secureNote, SHARED));
+    return { fake, client };
+  }
+
+  it('MCP-25 sends the collections the item is in with the new one, and reports them all', async () => {
+    const { fake, client } = await sharedNote();
+    const added = unwrapOk(await client.addToCollection(FIXTURE_IDS.secureNote, FURTHER));
+    expect(added.collectionIds).toStrictEqual([FIXTURE_IDS.collection, FURTHER.id]);
+    expect(
+      fake.requestsTo(ADD_PATH).map((request) => [request.method, request.body]),
+    ).toStrictEqual([['PUT', [FIXTURE_IDS.collection, FURTHER.id]]]);
+  });
+
+  it('MCP-25 reads an item the vault gives no collections for as being in none', async () => {
+    const { fake, client } = await sharedNote();
+    const { collectionIds: _none, ...bare } = fake.items.get(FIXTURE_IDS.secureNote) ?? {};
+    fake.items.set(FIXTURE_IDS.secureNote, bare);
+    const added = unwrapOk(await client.addToCollection(FIXTURE_IDS.secureNote, FURTHER));
+    expect(added.collectionIds).toStrictEqual([FURTHER.id]);
+  });
+
+  it('VAULT-10 returns the last reading when the new collection never shows', async () => {
+    const { fake } = await sharedNote();
+    fake.override('PUT', ADD_PATH, { success: true });
+    const { client, clock } = clientFor(fake);
+    const pending = client.addToCollection(FIXTURE_IDS.secureNote, FURTHER);
+    await clock.advance(6000);
+    expect(unwrapOk(await pending).collectionIds).toStrictEqual([FIXTURE_IDS.collection]);
+  });
+
+  it('MCP-25 reports an unknown item, and maps a refusal without forwarding its text', async () => {
+    const { fake, client } = await sharedNote();
+    expect(unwrapFail(await client.addToCollection('missing', FURTHER)).code).toBe('not_found');
+    fake.override('PUT', ADD_PATH, { success: false, message: 'secret-looking text' });
+    const error = unwrapFail(await client.addToCollection(FIXTURE_IDS.secureNote, FURTHER));
+    expect(error.code).toBe('invalid_item');
+    expect(error.message).not.toContain('secret-looking text');
+  });
+
+  it('VAULT-10 propagates a read failure after the change', async () => {
+    const { fake, client } = await sharedNote();
+    let reads = 0;
+    const read = fake.items.get.bind(fake.items);
+    fake.items.get = (id): ReturnType<typeof read> => {
+      reads += 1;
+      return reads > 2 ? { broken: true } : read(id);
+    };
+    const error = unwrapFail(await client.addToCollection(FIXTURE_IDS.secureNote, FURTHER));
+    expect(error.code).toBe('vault_protocol_error');
+  });
+});
+
+describe('one-time-code seeds', () => {
+  const SEED = 'A2B3C4D5E6F7A2B3C4D5';
+
+  it('MCP-24 creates a login with the seed, and updates only the seed of an existing one', async () => {
+    const fake = new FakeBwServe();
+    const { client } = clientFor(fake);
+    const created = unwrapOk(
+      await client.createItem({ type: 'login', name: 'Fresh', login: { totp: SEED } }),
+    );
+    expect(created.login).toMatchObject({ hasTotp: true, hasPassword: false });
+    const before = fake.items.get(FIXTURE_IDS.login)?.['login'];
+    const updated = unwrapOk(await client.updateItem(FIXTURE_IDS.login, { login: { totp: SEED } }));
+    expect(fake.items.get(FIXTURE_IDS.login)?.['login']).toStrictEqual({
+      ...(before as object),
+      totp: SEED,
+    });
+    expect(JSON.stringify([created, updated])).not.toContain(SEED);
+  });
+
+  it('MCP-24 keeps the seed when another login field changes', async () => {
+    const fake = new FakeBwServe();
+    const { client } = clientFor(fake);
+    unwrapOk(await client.updateItem(FIXTURE_IDS.login, { login: { username: 'carol' } }));
+    expect(fake.items.get(FIXTURE_IDS.login)?.['login']).toMatchObject({
+      username: 'carol',
+      totp: CANARY.totpSeed,
+    });
   });
 });

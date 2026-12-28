@@ -18,6 +18,7 @@ import type {
   ItemType,
   LoginSummary,
   NewItem,
+  NewLoginFields,
   SecretField,
   VaultError,
 } from '../vault/client.ts';
@@ -97,7 +98,7 @@ function loginBody(login: NewItem['login']): Record<string, unknown> {
   return {
     username: login?.username ?? null,
     password: login?.password ?? null,
-    totp: null,
+    totp: login?.totp ?? null,
     uris: (login?.uris ?? []).map((uri) => ({ match: null, uri })),
   };
 }
@@ -121,6 +122,13 @@ export function newItemBody(item: NewItem): Record<string, unknown> {
     : { ...shared, type: ITEM_TYPES.secureNote, secureNote: { type: SECURE_NOTE_GENERIC } };
 }
 
+/**
+MCP-24: a seed only when the patch gives one, so any other login change leaves it alone.
+*/
+function givenSeed({ totp }: NewLoginFields): { readonly totp?: string } {
+  return totp === undefined ? {} : { totp };
+}
+
 function patchedLogin(raw: RawItem, login: ItemPatch['login']): Record<string, unknown> | null {
   if (login === undefined) {
     return raw.login ?? null;
@@ -131,6 +139,7 @@ function patchedLogin(raw: RawItem, login: ItemPatch['login']): Record<string, u
     username: login.username ?? current.username ?? null,
     password: login.password ?? current.password ?? null,
     uris: login.uris === undefined ? (current.uris ?? []) : login.uris.map((uri) => ({ uri })),
+    ...givenSeed(login),
   };
 }
 

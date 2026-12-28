@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `create_item` and `update_item` take `totp`, the seed for a login's one-time codes (MCP-24). Like
+  an explicit password it needs `vault:reveal` as well as `vault:write`, and it is never returned,
+  logged or audited. A value that is not a usable seed is refused, and `update_item` replaces a
+  seed the item already has only with `replace_totp: true`.
+- `add_item_to_collection` adds an organisation's item to one more collection of the same
+  organisation, keeping the ones it is in (MCP-25). It syncs first, so a change made elsewhere is
+  not undone. It writes only into organisations listed in
+  `VAULTGATE_WRITE_ORGANIZATIONS`.
+- Writes that sync the vault first share a budget of five, then one every 90 seconds (MCP-27).
+  Without it, a batch could use up the server's sign-in limit, which stops `bw serve`.
+- The audit event of `move_item_to_collection` and `add_item_to_collection` names the collection
+  (MCP-13).
 - `delete_trashed_item` permanently deletes one item that has been in the trash for at least 7 days
   and that the caller names by both id and exact name (MCP-26). It exists only when the operator sets
   `VAULTGATE_ENABLE_PERMANENT_DELETE`, which is off by default. It syncs first, so an item restored

@@ -38,11 +38,15 @@ export class ToolError extends Error {
 export type ToolFailure = VaultError | ToolError;
 
 /**
-What the audit trail may know about a call (MCP-13): an item id and, for `get_secret`, a field name.
+What the audit trail may know about a call (MCP-13): an item id and, where they apply, a field name or a collection id.
 */
 interface AuditReference {
   readonly itemId?: string;
   readonly field?: string;
+  /**
+  The collection an item was put into, so the trail shows where it was shared.
+  */
+  readonly collectionId?: string;
 }
 
 /**
@@ -55,7 +59,7 @@ What a tool is told beyond the vault itself: the operator's configuration and th
 */
 export interface ToolSettings {
   /**
-  MCP-19, MCP-20: organisation ids `VAULTGATE_WRITE_ORGANIZATIONS` lets items be written into.
+  MCP-19, MCP-20, MCP-25: organisation ids `VAULTGATE_WRITE_ORGANIZATIONS` lets items be written into.
   */
   readonly writeOrganizations: readonly string[];
   /**

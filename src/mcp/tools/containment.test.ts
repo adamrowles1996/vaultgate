@@ -26,13 +26,14 @@ const CALLS: Readonly<Record<string, unknown>> = {
   },
   update_item: { item_id: 'item-login', name: 'Renamed', generate_password: true },
   move_item_to_collection: { item_id: 'item-note', collection_id: 'collection-infra' },
+  add_item_to_collection: { item_id: 'item-login', collection_id: 'collection-infra' },
   trash_item: { item_id: 'item-note' },
   delete_trashed_item: { item_id: 'item-trashed', name: 'Old Login' },
   create_folder: { name: 'Fresh folder' },
 };
 
 /**
-The fixture's organisation is writable, so the organisation writes run end to end (MCP-19, MCP-20), and the permanent delete is on (MCP-26).
+The fixture's organisation is writable, so the organisation writes run end to end (MCP-19, MCP-20, MCP-25), and the permanent delete is on (MCP-26).
 */
 const WRITABLE = {
   ...testConfig({ VAULTGATE_ENABLE_PERMANENT_DELETE: 'true' }),

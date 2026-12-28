@@ -131,7 +131,10 @@ function registerVaultTool(
         requestId: context.requestId,
         ip: context.sourceIp,
         durationMs: dependencies.now() - startedAt,
-        details: { clientName: context.token.clientName },
+        details: {
+          clientName: context.token.clientName,
+          ...(reference.collectionId !== undefined && { collectionId: reference.collectionId }),
+        },
       };
       dependencies.audit.record(event);
       return toCallToolResult(result);

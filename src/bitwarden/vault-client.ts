@@ -28,6 +28,7 @@ import {
   stringDataSchema,
 } from './types.ts';
 import {
+  addItemToCollection,
   createFolder,
   createItem,
   deleteItem,
@@ -282,6 +283,10 @@ export class BwServeVaultClient implements VaultClient {
 
   moveItem(id: string, collection: Collection): VaultResult<ItemSummary> {
     return moveItem({ api: this.#api, clock: this.#clock }, id, collection);
+  }
+
+  addToCollection(id: string, collection: Collection): VaultResult<ItemSummary> {
+    return addItemToCollection({ api: this.#api, clock: this.#clock }, id, collection);
   }
 
   createFolder(name: string): VaultResult<Folder> {

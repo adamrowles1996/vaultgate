@@ -10,7 +10,7 @@ import { VaultError } from '../vault/client.ts';
 
 import { type Clock, sleep } from './clock.ts';
 import { newItemBody, patchedItemBody, summariseItem, withFieldEdits } from './items.ts';
-import { itemPath, movePath, permanentDeletePath } from './requests.ts';
+import { itemCollectionsPath, itemPath, movePath, permanentDeletePath } from './requests.ts';
 import { itemSchema, type RawItem } from './types.ts';
 
 import type { BwServeApi } from './api.ts';
@@ -193,6 +193,38 @@ export async function moveItem(
     context,
     id,
     (raw) => raw.organizationId === collection.organizationId,
+  );
+  return visible.ok ? ok(summariseItem(visible.value)) : visible;
+}
+
+/**
+ * MCP-25: `bw serve` replaces the whole list, so the collections the item is
+ * in are read just before and sent back with the new one; then a wait until
+ * the item reads as a member (VAULT-10). The caller syncs first, so that the
+ * list read here is the server's.
+ */
+export async function addItemToCollection(
+  context: WriteContext,
+  id: string,
+  collection: Collection,
+): Promise<Result<ItemSummary, VaultError>> {
+  const before = await readItem(context.api, id);
+  if (!before.ok) {
+    return before;
+  }
+  const current = summariseItem(before.value).collectionIds;
+  const added = await context.api.call({
+    method: 'PUT',
+    path: itemCollectionsPath(id),
+    body: [...current, collection.id],
+    schema: anyDataSchema,
+    rejectedCode: 'invalid_item',
+  });
+  if (!added.ok) {
+    return added;
+  }
+  const visible = await awaitRevision(context, id, (raw) =>
+    summariseItem(raw).collectionIds.includes(collection.id),
   );
   return visible.ok ? ok(summariseItem(visible.value)) : visible;
 }

@@ -1,6 +1,6 @@
 import { toolDeleteTrashedItem } from './delete.ts';
 import { toolGeneratePassphrase, toolGeneratePassword } from './generate.ts';
-import { toolMoveItemToCollection } from './organization.ts';
+import { toolAddItemToCollection, toolMoveItemToCollection } from './organization.ts';
 import {
   toolGetItem,
   toolListCollections,
@@ -28,6 +28,7 @@ export const ALL_TOOLS: readonly Tool[] = [
   toolCreateItem,
   toolUpdateItem,
   toolMoveItemToCollection,
+  toolAddItemToCollection,
   toolTrashItem,
   toolDeleteTrashedItem,
   toolCreateFolder,

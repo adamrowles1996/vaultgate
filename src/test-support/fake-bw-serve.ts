@@ -10,13 +10,14 @@ import { Hono } from 'hono';
 import {
   asString,
   failure,
-  itemFilters,
+  matchingItems,
   message,
   readBody,
   REVISION_BASE,
   secretField,
   stringData,
   success,
+  withCollections,
 } from './fake-bw-serve-support.ts';
 import {
   CANARY,
@@ -160,15 +161,9 @@ export class FakeBwServe {
     });
   }
 
-  #listItems(query: Record<string, string | undefined>): FixtureItem[] {
-    const filters = itemFilters(query);
-    const items: Iterable<FixtureItem> = this.items.values();
-    return [...items].filter((item) => filters.every((matcher) => matcher(item)));
-  }
-
   #mountReads(): void {
     this.#app.get('/list/object/items', (context) => {
-      const data = this.#listItems(context.req.query());
+      const data = matchingItems(this.items.values(), context.req.query());
       return context.json(success({ object: 'list', data }));
     });
     this.#app.get('/list/object/folders', (context) =>
@@ -269,6 +264,16 @@ export class FakeBwServe {
       };
       this.items.set(id, item);
       this.#markWritten(id, previous);
+      return context.json(success(item));
+    });
+    this.#app.put('/object/item-collections/:id', async (context) => {
+      const id = context.req.param('id');
+      const collectionIds: unknown = await context.req.json();
+      const item = withCollections(this.items.get(id), collectionIds, this.#nextRevision());
+      if (item === undefined) {
+        return context.json(failure('Not found.'), 400);
+      }
+      this.items.set(id, item);
       return context.json(success(item));
     });
     this.#app.post('/object/folder', async (context) => {

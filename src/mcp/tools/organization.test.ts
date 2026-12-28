@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import { SCOPES } from '../../scopes/registry.ts';
 import { InMemoryVaultClient } from '../../test-support/in-memory-vault-client.ts';
+import { callTool } from '../../test-support/mcp-client.ts';
 import { failureCode, runOk } from '../../test-support/run-tool.ts';
-import { CANARY } from '../../test-support/vault-fixture.ts';
+import { createTestApp, testConfig } from '../../test-support/test-app.ts';
+import { CANARIES, CANARY, FIXTURE_ITEMS } from '../../test-support/vault-fixture.ts';
 import { VaultError } from '../../vault/client.ts';
 
-import { toolMoveItemToCollection } from './organization.ts';
+import { toolAddItemToCollection, toolMoveItemToCollection } from './organization.ts';
 import { toolCreateItem } from './write.ts';
 
 const WRITABLE = { writeOrganizations: ['org-acme'] };
@@ -112,6 +115,155 @@ describe('move_item_to_collection', () => {
   });
 
   it('MCP-13 audits the moved item id', () => {
-    expect(toolMoveItemToCollection.auditReference(MOVE)).toStrictEqual({ itemId: 'item-note' });
+    expect(toolMoveItemToCollection.auditReference(MOVE)).toStrictEqual({
+      itemId: 'item-note',
+      collectionId: 'collection-infra',
+    });
+  });
+});
+
+describe('add_item_to_collection', () => {
+  const ADD = { item_id: 'item-login', collection_id: 'collection-apps' };
+  const APPS = { id: 'collection-apps', name: 'Apps', organizationId: 'org-acme' };
+  const FOREIGN = { id: 'collection-foreign', name: 'Foreign', organizationId: 'org-other' };
+  const BOTH = { writeOrganizations: ['org-acme', 'org-other'] };
+
+  function vaultWith(items = FIXTURE_ITEMS): InMemoryVaultClient {
+    const vault = new InMemoryVaultClient(items);
+    vault.listCollections = (): ReturnType<InMemoryVaultClient['listCollections']> =>
+      Promise.resolve({ ok: true, value: [APPS, FOREIGN] });
+    return vault;
+  }
+
+  it('MCP-25 adds the collection and keeps the ones the item is in', async () => {
+    const vault = vaultWith();
+    const output = await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    expect(output['item']).toMatchObject({
+      id: 'item-login',
+      organization_id: 'org-acme',
+      collection_ids: ['collection-infra', 'collection-apps'],
+    });
+    expect(CANARIES.filter((canary) => JSON.stringify(output).includes(canary))).toStrictEqual([]);
+  });
+
+  it('MCP-25 returns an item already in the collection unchanged, without a write', async () => {
+    const vault = vaultWith();
+    await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    vault.addToCollection = (): never => {
+      throw new Error('a second write');
+    };
+    const again = await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    expect(again['item']).toMatchObject({
+      collection_ids: ['collection-infra', 'collection-apps'],
+    });
+  });
+
+  it.each([
+    ['an organisation the operator has not listed', ADD, ELSEWHERE, 'policy_denied'],
+    [
+      'an item of the account vault',
+      { ...ADD, item_id: 'item-note' },
+      WRITABLE,
+      'item_not_in_organization',
+    ],
+    [
+      'a collection of another organisation',
+      { ...ADD, collection_id: FOREIGN.id },
+      BOTH,
+      'item_not_in_organization',
+    ],
+    [
+      'a collection the account cannot see',
+      { ...ADD, collection_id: 'collection-unknown' },
+      WRITABLE,
+      'not_found',
+    ],
+    ['an unknown item', { ...ADD, item_id: 'item-missing' }, WRITABLE, 'not_found'],
+  ])('MCP-25 refuses %s, and changes nothing', async (_name, input, settings, code) => {
+    const vault = vaultWith();
+    expect(await failureCode(toolAddItemToCollection, vault, input, settings)).toBe(code);
+    const item = await vault.getItem('item-login');
+    expect(item.ok && item.value.collectionIds).toStrictEqual(['collection-infra']);
+  });
+
+  it('MCP-25 syncs first, so collections changed elsewhere are kept as they now are', async () => {
+    const vault = vaultWith();
+    const sync = vault.sync.bind(vault);
+    vault.sync = async (): ReturnType<InMemoryVaultClient['sync']> => {
+      // Another client added this one; until the sync only the server knows.
+      await vault.addToCollection('item-login', { ...APPS, id: 'collection-elsewhere' });
+      return sync();
+    };
+    const output = await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    expect(output['item']).toMatchObject({
+      collection_ids: ['collection-infra', 'collection-elsewhere', 'collection-apps'],
+    });
+  });
+
+  it('MCP-25 changes nothing when the sync fails', async () => {
+    const vault = vaultWith();
+    vault.sync = (): ReturnType<InMemoryVaultClient['sync']> =>
+      Promise.resolve({ ok: false, error: new VaultError('vault_unavailable', 'down') });
+    vault.addToCollection = (): never => {
+      throw new Error('written without a sync');
+    };
+    expect(await failureCode(toolAddItemToCollection, vault, ADD, WRITABLE)).toBe(
+      'vault_unavailable',
+    );
+  });
+
+  it('MCP-25 refuses a trashed item', async () => {
+    const vault = vaultWith();
+    await vault.trashItem('item-login');
+    expect(await failureCode(toolAddItemToCollection, vault, ADD, WRITABLE)).toBe('item_in_trash');
+  });
+
+  it('MCP-25 passes a failed write through', async () => {
+    const vault = vaultWith();
+    vault.addToCollection = (): ReturnType<InMemoryVaultClient['addToCollection']> =>
+      Promise.resolve({ ok: false, error: new VaultError('invalid_item', 'refused') });
+    expect(await failureCode(toolAddItemToCollection, vault, ADD, WRITABLE)).toBe('invalid_item');
+  });
+
+  it('MCP-13 audits the item id and the collection it was shared into', async () => {
+    expect(toolAddItemToCollection.auditReference(ADD)).toStrictEqual({
+      itemId: 'item-login',
+      collectionId: 'collection-apps',
+    });
+    const config = { ...testConfig(), writeOrganizations: ['org-acme'] };
+    const { app, verifier, audit } = createTestApp({ config });
+    const token = verifier.issue({ scopes: [...SCOPES] });
+    const input = { item_id: 'item-login', collection_id: 'collection-infra' };
+    await callTool(app, 'add_item_to_collection', input, { token });
+    expect(audit.events.at(-1)).toMatchObject({
+      action: 'add_item_to_collection',
+      itemId: 'item-login',
+      details: { collectionId: 'collection-infra' },
+    });
+  });
+
+  it('MCP-27 shares one sync budget between clients and between the tools that sync', async () => {
+    const config = { ...testConfig(), writeOrganizations: ['org-acme'] };
+    const { app, verifier, clock } = createTestApp({ config });
+    const add = { item_id: 'item-login', collection_id: 'collection-infra' };
+    const seed = { item_id: 'item-login', totp: 'A2B3C4D5E6F7A2B3', replace_totp: true };
+    const first = verifier.issue({ scopes: [...SCOPES] });
+    const second = verifier.issue({ scopes: [...SCOPES] });
+    const outcomes: string[] = [];
+    async function call(tool: string, input: unknown, token: string): Promise<void> {
+      const reply = await callTool(app, tool, input, { token });
+      outcomes.push(reply.isError ? reply.text : 'ok');
+    }
+    for (const token of [first, second, first]) {
+      await call('add_item_to_collection', add, token);
+      await call('update_item', seed, token);
+    }
+    expect(outcomes.slice(0, 5)).toStrictEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+    expect(outcomes[5]).toContain('rate_limited');
+    outcomes.length = 0;
+    await call('update_item', { item_id: 'item-login', username: 'renamed' }, first);
+    clock.advance(90_000);
+    await call('update_item', seed, first);
+    expect(outcomes).toStrictEqual(['ok', 'ok']);
   });
 });
