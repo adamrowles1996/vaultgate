@@ -20,7 +20,7 @@ function testDirectory() {
   };
 }
 
-describe('RELAY-21 dedicated mint journal database', () => {
+describe('RELAY-27 dedicated mint journal database', () => {
   it.each([
     { networkFs: false, mode: 'wal' },
     { networkFs: true, mode: 'truncate' },

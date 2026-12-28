@@ -36,7 +36,7 @@ function vacantTransport(reportedVersion = version) {
 
 describe('Windmill mint sink', () => {
   it.each([version, 'EE v1.855.1', newerVersion, liveVersion])(
-    'RELAY-22 uses exact registered paths with %s',
+    'RELAY-25 uses exact registered paths with %s',
     async (reportedVersion) => {
       const http = vacantTransport(reportedVersion)
         .mockResolvedValueOnce({ status: 200, body: ciphertext, headers: {} })

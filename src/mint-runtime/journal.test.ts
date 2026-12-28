@@ -57,7 +57,7 @@ function emptyJournal() {
   };
 }
 
-describe('RELAY-21 durable mint journal', () => {
+describe('RELAY-27 durable mint journal', () => {
   it('claims request key and once-only template together, isolated by caller', () => {
     using test = emptyJournal();
     const { journal } = test;

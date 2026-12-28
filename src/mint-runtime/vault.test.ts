@@ -37,7 +37,7 @@ describe('Vault mint sink', () => {
       },
     },
   ])(
-    'RELAY-22 creates and reads exactly one $field without returning it in the receipt',
+    'RELAY-25 creates and reads exactly one $field without returning it in the receipt',
     async ({ field, body }) => {
       const vault = new InMemoryVaultClient();
       const create = vi.spyOn(vault, 'createItem');
