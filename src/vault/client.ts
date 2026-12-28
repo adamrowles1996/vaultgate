@@ -117,6 +117,10 @@ export interface PassphraseOptions {
 export interface NewLoginFields {
   readonly username?: string;
   readonly password?: string;
+  /**
+  MCP-24: the one-time-code seed, a base32 key or an `otpauth://` address.
+  */
+  readonly totp?: string;
   readonly uris?: readonly string[];
 }
 
@@ -211,5 +215,9 @@ export interface VaultClient {
   MCP-20: moves an item of the account's own vault into the collection's organisation.
   */
   moveItem(id: string, collection: Collection): VaultResult<ItemSummary>;
+  /**
+  MCP-25: adds an organisation's item to one more of its collections, keeping those it is in.
+  */
+  addToCollection(id: string, collection: Collection): VaultResult<ItemSummary>;
   createFolder(name: string): VaultResult<Folder>;
 }

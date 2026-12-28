@@ -63,9 +63,20 @@ export async function readBody(context: { req: { json(): Promise<unknown> } }): 
   return typeof value === 'object' && value !== null ? (value as Body) : {};
 }
 
-export type ItemFilter = (item: FixtureItem) => boolean;
+/**
+`PUT /object/item-collections/{id}` as `bw` does it: the list replaces the old one, and only an organisation's item has one.
+*/
+export function withCollections(
+  item: FixtureItem | undefined,
+  collectionIds: unknown,
+  revisionDate: string,
+): FixtureItem | undefined {
+  return item?.['organizationId'] == null ? undefined : { ...item, collectionIds, revisionDate };
+}
 
-export function itemFilters(query: Record<string, string | undefined>): ItemFilter[] {
+type ItemFilter = (item: FixtureItem) => boolean;
+
+function itemFilters(query: Record<string, string | undefined>): ItemFilter[] {
   const isWantTrash = query['trash'] === 'true';
   const search = query['search']?.toLowerCase();
   const { folderid, collectionid, organizationid, url } = query;
@@ -92,4 +103,15 @@ export function itemFilters(query: Record<string, string | undefined>): ItemFilt
     );
   }
   return filters;
+}
+
+/**
+The items a `GET /list/object/items` query matches, in the vault's order.
+*/
+export function matchingItems(
+  items: Iterable<FixtureItem>,
+  query: Record<string, string | undefined>,
+): FixtureItem[] {
+  const filters = itemFilters(query);
+  return [...items].filter((item) => filters.every((matcher) => matcher(item)));
 }

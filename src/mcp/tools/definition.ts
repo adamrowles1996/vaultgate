@@ -54,7 +54,7 @@ What the operator's configuration tells a tool, beyond the vault itself.
 */
 export interface ToolSettings {
   /**
-  MCP-19, MCP-20: organisation ids `VAULTGATE_WRITE_ORGANIZATIONS` lets items be written into.
+  MCP-19, MCP-20, MCP-25: organisation ids `VAULTGATE_WRITE_ORGANIZATIONS` lets items be written into.
   */
   readonly writeOrganizations: readonly string[];
 }

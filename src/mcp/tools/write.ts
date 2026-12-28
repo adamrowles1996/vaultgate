@@ -1,82 +1,18 @@
 /**
  * `vault:write` tools. Passwords are set either by asking vaultgate to generate
  * one (the agent never sees it) or explicitly, which additionally needs
- * `vault:reveal` (spec §06.2); no tool deletes permanently.
+ * `vault:reveal` (spec §06.2), as does a one-time-code seed (MCP-24); no tool deletes permanently.
  */
 import { z } from 'zod';
 
-import { fail, ok, type Result } from '../../result.ts';
+import { ok } from '../../result.ts';
 
-import {
-  defineTool,
-  type Tool,
-  ToolError,
-  type ToolFailure,
-  type ToolRun,
-  WRITE,
-} from './definition.ts';
-import { DEFAULT_PASSWORD_LENGTH } from './generate.ts';
+import { defineTool, type Tool, type ToolRun, WRITE } from './definition.ts';
+import { loginFields, loginSecretInputs, resolvePassword, seedNeedsLogin } from './login-inputs.ts';
 import { collectionIdSchema, writableCollection } from './organization.ts';
 import { folderSchema, itemIdSchema, itemSummarySchema, toItemSummaryOutput } from './schemas.ts';
 
-import type {
-  CustomFieldEdits,
-  ItemPatch,
-  NewItem,
-  NewLoginFields,
-  VaultClient,
-} from '../../vault/client.ts';
-
-const passwordInputs = {
-  password: z
-    .string()
-    .min(1)
-    .optional()
-    .describe('An explicit password; requires the vault:reveal scope as well as vault:write.'),
-  generate_password: z
-    .boolean()
-    .default(false)
-    .describe('Have vaultgate generate a strong password and store it without returning it.'),
-};
-
-interface PasswordChoice {
-  readonly password?: string | undefined;
-  readonly generate_password: boolean;
-}
-
-async function resolvePassword(
-  vault: VaultClient,
-  choice: PasswordChoice,
-): Promise<Result<string | undefined, ToolFailure>> {
-  if (choice.password !== undefined && choice.generate_password) {
-    return fail(
-      new ToolError('conflicting_arguments', 'give password or generate_password, not both'),
-    );
-  }
-  if (!choice.generate_password) {
-    return ok(choice.password);
-  }
-  return vault.generatePassword({
-    length: DEFAULT_PASSWORD_LENGTH,
-    uppercase: true,
-    lowercase: true,
-    numbers: true,
-    special: true,
-  });
-}
-
-interface LoginInputs {
-  readonly username?: string | undefined;
-  readonly uris?: readonly string[] | undefined;
-}
-
-function loginFields(input: LoginInputs, password: string | undefined): NewLoginFields {
-  return {
-    ...(input.username !== undefined && { username: input.username }),
-    ...(input.uris !== undefined && { uris: input.uris }),
-    ...(password !== undefined && { password }),
-  };
-}
+import type { Collection, CustomFieldEdits, ItemPatch, NewItem } from '../../vault/client.ts';
 
 const itemOutput = z.strictObject({ item: itemSummarySchema });
 
@@ -88,17 +24,36 @@ const newItemInput = z.strictObject({
   favorite: z.boolean().default(false),
   username: z.string().optional(),
   uris: z.array(z.string()).optional(),
-  ...passwordInputs,
+  ...loginSecretInputs,
   collection_id: collectionIdSchema
     .optional()
     .describe("Create the item in this organisation collection instead of the account's vault."),
 });
+
+function newItemOf(
+  input: z.output<typeof newItemInput>,
+  collection: Collection | undefined,
+  password: string | undefined,
+): NewItem {
+  return {
+    type: input.type,
+    name: input.name,
+    favorite: input.favorite,
+    ...(collection !== undefined && { collection }),
+    ...(input.folder_id !== undefined && { folderId: input.folder_id }),
+    ...(input.notes !== undefined && { notes: input.notes }),
+    ...(input.type === 'login' && { login: loginFields(input, password) }),
+  };
+}
 
 const runCreateItem: ToolRun<typeof newItemInput, typeof itemOutput> = async (
   vault,
   input,
   settings,
 ) => {
+  if (input.type !== 'login' && input.totp !== undefined) {
+    return seedNeedsLogin();
+  }
   const collection =
     input.collection_id === undefined
       ? ok(undefined)
@@ -110,16 +65,7 @@ const runCreateItem: ToolRun<typeof newItemInput, typeof itemOutput> = async (
   if (!password.ok) {
     return password;
   }
-  const item: NewItem = {
-    type: input.type,
-    name: input.name,
-    favorite: input.favorite,
-    ...(collection.value !== undefined && { collection: collection.value }),
-    ...(input.folder_id !== undefined && { folderId: input.folder_id }),
-    ...(input.notes !== undefined && { notes: input.notes }),
-    ...(input.type === 'login' && { login: loginFields(input, password.value) }),
-  };
-  const result = await vault.createItem(item);
+  const result = await vault.createItem(newItemOf(input, collection.value, password.value));
   return result.ok ? ok({ item: toItemSummaryOutput(result.value) }) : result;
 };
 
@@ -129,7 +75,7 @@ export const toolCreateItem: Tool = defineTool({
     'Creates a login or a secure note and returns its summary (id, name, type, folder; never the ' +
     'password or notes). For a login, set generate_password: true to have a strong password ' +
     'generated and stored without it ever being returned; an explicit password also needs the ' +
-    'vault:reveal scope. Use list_folders for a folder_id. With a collection_id from ' +
+    'vault:reveal scope, and so does totp, the seed for its one-time codes. Use list_folders for a folder_id. With a collection_id from ' +
     "list_collections the item is created in that collection's organisation, if the operator " +
     'lets items be written into it (policy_denied otherwise).',
   annotations: { ...WRITE, title: 'Create item' },
@@ -217,18 +163,14 @@ const updateInput = z.strictObject({
   notes: z.string().optional(),
   folder_id: z.string().nullable().optional(),
   favorite: z.boolean().optional(),
-  ...passwordInputs,
+  ...loginSecretInputs,
   ...fieldInputs,
 });
 
-const runUpdateItem: ToolRun<typeof updateInput, typeof itemOutput> = async (vault, input) => {
-  const password = await resolvePassword(vault, input);
-  if (!password.ok) {
-    return password;
-  }
-  const login = loginFields(input, password.value);
+function patchOf(input: z.output<typeof updateInput>, password: string | undefined): ItemPatch {
+  const login = loginFields(input, password);
   const fieldEdits = fieldEditsOf(input);
-  const patch: ItemPatch = {
+  return {
     ...(input.name !== undefined && { name: input.name }),
     ...(input.notes !== undefined && { notes: input.notes }),
     ...(input.folder_id !== undefined && { folderId: input.folder_id }),
@@ -236,7 +178,23 @@ const runUpdateItem: ToolRun<typeof updateInput, typeof itemOutput> = async (vau
     ...(Object.keys(login).length > 0 && { login }),
     ...(fieldEdits !== undefined && { fieldEdits }),
   };
-  const result = await vault.updateItem(input.item_id, patch);
+}
+
+const runUpdateItem: ToolRun<typeof updateInput, typeof itemOutput> = async (vault, input) => {
+  if (input.totp !== undefined) {
+    const item = await vault.getItem(input.item_id);
+    if (!item.ok) {
+      return item;
+    }
+    if (item.value.type !== 'login') {
+      return seedNeedsLogin();
+    }
+  }
+  const password = await resolvePassword(vault, input);
+  if (!password.ok) {
+    return password;
+  }
+  const result = await vault.updateItem(input.item_id, patchOf(input, password.value));
   return result.ok ? ok({ item: toItemSummaryOutput(result.value) }) : result;
 };
 
@@ -244,9 +202,9 @@ export const toolUpdateItem: Tool = defineTool({
   name: 'update_item',
   description:
     'Partially updates one item: name, username, URIs, notes, folder (null to clear), favourite ' +
-    'flag, password and custom fields. Only the fields given change. Set generate_password: true ' +
-    'to rotate the password to a new generated one without seeing it; an explicit password also ' +
-    'needs vault:reveal. Custom fields are matched by exact name and each may be named once: ' +
+    'flag, password, one-time-code seed (totp) and custom fields. Only the fields given change. Set generate_password: true ' +
+    'to rotate the password to a new generated one without seeing it; an explicit password or ' +
+    'totp also needs vault:reveal. Custom fields are matched by exact name and each may be named once: ' +
     'set_fields writes values (creating a missing field, hidden unless kind says otherwise), ' +
     'rename_fields renames fields keeping their values, remove_fields deletes fields; a ' +
     'non-empty hidden value in set_fields also needs vault:reveal. Returns the updated summary, ' +

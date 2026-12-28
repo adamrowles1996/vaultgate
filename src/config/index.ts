@@ -50,7 +50,8 @@ export interface Config {
   readonly dataDir: string;
   readonly enableWriteScope: boolean;
   /**
-  MCP-19, MCP-20: organisation ids `create_item` and `move_item_to_collection` may write into.
+  MCP-19, MCP-20, MCP-25: organisation ids `create_item`, `move_item_to_collection` and
+  `add_item_to_collection` may write into.
   */
   readonly writeOrganizations: readonly string[];
   readonly oauthClients: readonly PreregisteredClient[];

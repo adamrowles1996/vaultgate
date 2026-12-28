@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { InMemoryVaultClient } from '../../test-support/in-memory-vault-client.ts';
 import { failureCode, runOk } from '../../test-support/run-tool.ts';
-import { CANARY } from '../../test-support/vault-fixture.ts';
+import { CANARIES, CANARY, FIXTURE_ITEMS } from '../../test-support/vault-fixture.ts';
 import { VaultError } from '../../vault/client.ts';
 
-import { toolMoveItemToCollection } from './organization.ts';
+import { toolAddItemToCollection, toolMoveItemToCollection } from './organization.ts';
 import { toolCreateItem } from './write.ts';
 
 const WRITABLE = { writeOrganizations: ['org-acme'] };
@@ -113,5 +113,87 @@ describe('move_item_to_collection', () => {
 
   it('MCP-13 audits the moved item id', () => {
     expect(toolMoveItemToCollection.auditReference(MOVE)).toStrictEqual({ itemId: 'item-note' });
+  });
+});
+
+describe('add_item_to_collection', () => {
+  const ADD = { item_id: 'item-login', collection_id: 'collection-apps' };
+  const APPS = { id: 'collection-apps', name: 'Apps', organizationId: 'org-acme' };
+  const FOREIGN = { id: 'collection-foreign', name: 'Foreign', organizationId: 'org-other' };
+  const BOTH = { writeOrganizations: ['org-acme', 'org-other'] };
+
+  function vaultWith(items = FIXTURE_ITEMS): InMemoryVaultClient {
+    const vault = new InMemoryVaultClient(items);
+    vault.listCollections = (): ReturnType<InMemoryVaultClient['listCollections']> =>
+      Promise.resolve({ ok: true, value: [APPS, FOREIGN] });
+    return vault;
+  }
+
+  it('MCP-25 adds the collection and keeps the ones the item is in', async () => {
+    const vault = vaultWith();
+    const output = await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    expect(output['item']).toMatchObject({
+      id: 'item-login',
+      organization_id: 'org-acme',
+      collection_ids: ['collection-infra', 'collection-apps'],
+    });
+    expect(CANARIES.filter((canary) => JSON.stringify(output).includes(canary))).toStrictEqual([]);
+  });
+
+  it('MCP-25 returns an item already in the collection unchanged, without a write', async () => {
+    const vault = vaultWith();
+    await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    vault.addToCollection = (): never => {
+      throw new Error('a second write');
+    };
+    const again = await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    expect(again['item']).toMatchObject({
+      collection_ids: ['collection-infra', 'collection-apps'],
+    });
+  });
+
+  it.each([
+    ['an organisation the operator has not listed', ADD, ELSEWHERE, 'policy_denied'],
+    [
+      'an item of the account vault',
+      { ...ADD, item_id: 'item-note' },
+      WRITABLE,
+      'item_not_in_organization',
+    ],
+    [
+      'a collection of another organisation',
+      { ...ADD, collection_id: FOREIGN.id },
+      BOTH,
+      'item_not_in_organization',
+    ],
+    [
+      'a collection the account cannot see',
+      { ...ADD, collection_id: 'collection-unknown' },
+      WRITABLE,
+      'not_found',
+    ],
+    ['an unknown item', { ...ADD, item_id: 'item-missing' }, WRITABLE, 'not_found'],
+  ])('MCP-25 refuses %s, and changes nothing', async (_name, input, settings, code) => {
+    const vault = vaultWith();
+    expect(await failureCode(toolAddItemToCollection, vault, input, settings)).toBe(code);
+    const item = await vault.getItem('item-login');
+    expect(item.ok && item.value.collectionIds).toStrictEqual(['collection-infra']);
+  });
+
+  it('MCP-25 refuses a trashed item', async () => {
+    const vault = vaultWith();
+    await vault.trashItem('item-login');
+    expect(await failureCode(toolAddItemToCollection, vault, ADD, WRITABLE)).toBe('item_in_trash');
+  });
+
+  it('MCP-25 passes a failed write through', async () => {
+    const vault = vaultWith();
+    vault.addToCollection = (): ReturnType<InMemoryVaultClient['addToCollection']> =>
+      Promise.resolve({ ok: false, error: new VaultError('invalid_item', 'refused') });
+    expect(await failureCode(toolAddItemToCollection, vault, ADD, WRITABLE)).toBe('invalid_item');
+  });
+
+  it('MCP-13 audits the item id', () => {
+    expect(toolAddItemToCollection.auditReference(ADD)).toStrictEqual({ itemId: 'item-login' });
   });
 });

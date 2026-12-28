@@ -128,18 +128,19 @@ Nothing is stored.
 
 Creates a login or a secure note.
 
-| Input                            | Meaning                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| `type`                           | `login` or `secureNote`.                                                              |
-| `name`                           | Required.                                                                             |
-| `folder_id`, `notes`, `favorite` | Optional.                                                                             |
-| `username`, `uris`               | Login fields, optional.                                                               |
-| `generate_password: true`        | vaultgate generates a 24-character password and stores it without returning it.       |
-| `password`                       | An explicit value. Needs `vault:reveal` as well as `vault:write`.                     |
-| `collection_id`                  | From `list_collections`: create the item in that collection's organisation. Optional. |
+| Input                            | Meaning                                                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`                           | `login` or `secureNote`.                                                                                                              |
+| `name`                           | Required.                                                                                                                             |
+| `folder_id`, `notes`, `favorite` | Optional.                                                                                                                             |
+| `username`, `uris`               | Login fields, optional.                                                                                                               |
+| `generate_password: true`        | vaultgate generates a 24-character password and stores it without returning it.                                                       |
+| `password`                       | An explicit value. Needs `vault:reveal` as well as `vault:write`.                                                                     |
+| `totp`                           | The seed for one-time codes: a base32 key or an `otpauth://totp` address. Logins only. Needs `vault:reveal` as well as `vault:write`. |
+| `collection_id`                  | From `list_collections`: create the item in that collection's organisation. Optional.                                                 |
 
-`password` and `generate_password` are mutually exclusive (`conflicting_arguments`). Returns
-`item`, the new item's summary; never the password or the notes.
+`password` and `generate_password` are mutually exclusive (`conflicting_arguments`). A `totp`
+value that is not a usable seed is refused as invalid input. Returns `item`, the new item's summary; never the password or the notes.
 
 Without `collection_id` the item goes into the account's own vault. With one, it is created in
 that collection's organisation, in that one collection, provided the organisation is listed in
@@ -157,15 +158,32 @@ organisation". Use it for an item that was created in the wrong place.
 | `collection_id` | Required. From `list_collections`.            |
 
 The collection is checked as for `create_item`. An item already in an organisation fails with
-`item_in_organization` and a trashed one with `item_in_trash`; move those in Bitwarden itself.
+`item_in_organization` (`add_item_to_collection` adds it to a further collection) and a trashed
+one with `item_in_trash`.
 Returns `item`, the moved item's summary with its `organization_id` and `collection_ids`; never
 secret values. A moved item belongs to the organisation; vaultgate cannot move it back. If the
 call fails after Bitwarden has accepted the move (for example `vault_unavailable` while
 vaultgate waits to read the item back), read the item with `get_item` before trying again.
 
+### `add_item_to_collection` (`vault:write`)
+
+Adds an organisation's item to one more collection of the same organisation, so the people with
+access to that collection can use it too. The item stays in every collection it was in.
+
+| Input           | Meaning                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `item_id`       | Required. An item already in the organisation.                     |
+| `collection_id` | Required. From `list_collections`, in the item's own organisation. |
+
+The collection is checked as for `create_item`. An item that is not in that organisation fails
+with `item_not_in_organization` (use `move_item_to_collection` for one in the account's own vault)
+and a trashed one with `item_in_trash`. An item already in the collection is returned unchanged.
+Returns `item`, the summary with every collection it is now in; never secret values. Removing an
+item from a collection is done in Bitwarden itself.
+
 ### Writing into an organisation
 
-Both tools above write into an organisation only when the operator names it:
+The three tools above write into an organisation only when the operator names it:
 
 ```bash
 VAULTGATE_WRITE_ORGANIZATIONS=00000000-0000-0000-0000-000000000000
@@ -179,16 +197,17 @@ with `vault:write` can still only write to the account's own vault.
 
 Partial update: only the fields given change.
 
-| Input                                           | Meaning                                                           |
-| ----------------------------------------------- | ----------------------------------------------------------------- |
-| `item_id`                                       | Required.                                                         |
-| `name`, `username`, `uris`, `notes`, `favorite` | Optional.                                                         |
-| `folder_id`                                     | A folder id, or `null` to move the item out of its folder.        |
-| `generate_password: true`                       | Rotate the password to a new generated one without seeing it.     |
-| `password`                                      | An explicit value. Needs `vault:reveal` as well as `vault:write`. |
-| `set_fields`                                    | Custom fields to write: `{ name, value, kind? }`, see below.      |
-| `rename_fields`                                 | Custom fields to rename: `{ from, to }`.                          |
-| `remove_fields`                                 | Names of custom fields to delete.                                 |
+| Input                                           | Meaning                                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `item_id`                                       | Required.                                                                                  |
+| `name`, `username`, `uris`, `notes`, `favorite` | Optional.                                                                                  |
+| `folder_id`                                     | A folder id, or `null` to move the item out of its folder.                                 |
+| `generate_password: true`                       | Rotate the password to a new generated one without seeing it.                              |
+| `password`                                      | An explicit value. Needs `vault:reveal` as well as `vault:write`.                          |
+| `totp`                                          | Replaces the one-time-code seed of a login. Needs `vault:reveal` as well as `vault:write`. |
+| `set_fields`                                    | Custom fields to write: `{ name, value, kind? }`, see below.                               |
+| `rename_fields`                                 | Custom fields to rename: `{ from, to }`.                                                   |
+| `remove_fields`                                 | Names of custom fields to delete.                                                          |
 
 `uris` replaces every address of the login. When `redacted_uris` names one, read it with
 `get_secret` first, or the part withheld is lost.
@@ -499,15 +518,16 @@ every code has one fixed message and `detail` is the only variable part.
 
 ## Error codes
 
-| Code                    | Meaning                                                                  |
-| ----------------------- | ------------------------------------------------------------------------ |
-| `vault_unavailable`     | `bw serve` is not running or not unlocked. Check `/readyz` and the log.  |
-| `not_found`             | No such item, folder or secret field.                                    |
-| `ambiguous`             | A name matched more than one object.                                     |
-| `invalid_item`          | The vault rejected a write (validation).                                 |
-| `vault_protocol_error`  | `bw serve` answered with an unexpected shape; the call failed closed.    |
-| `invalid_field`         | `get_secret` was given a field name it does not know.                    |
-| `conflicting_arguments` | `password` and `generate_password` were both given.                      |
-| `policy_denied`         | The collection's organisation is not in `VAULTGATE_WRITE_ORGANIZATIONS`. |
-| `item_in_organization`  | `move_item_to_collection` was given an item already in an organisation.  |
-| `item_in_trash`         | `move_item_to_collection` was given a trashed item.                      |
+| Code                       | Meaning                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `vault_unavailable`        | `bw serve` is not running or not unlocked. Check `/readyz` and the log.                        |
+| `not_found`                | No such item, folder or secret field.                                                          |
+| `ambiguous`                | A name matched more than one object.                                                           |
+| `invalid_item`             | The vault rejected a write (validation).                                                       |
+| `vault_protocol_error`     | `bw serve` answered with an unexpected shape; the call failed closed.                          |
+| `invalid_field`            | `get_secret` was given a field name it does not know.                                          |
+| `conflicting_arguments`    | `password` and `generate_password` were both given, or `totp` for an item that is not a login. |
+| `policy_denied`            | The collection's organisation is not in `VAULTGATE_WRITE_ORGANIZATIONS`.                       |
+| `item_in_organization`     | `move_item_to_collection` was given an item already in an organisation.                        |
+| `item_in_trash`            | `move_item_to_collection` or `add_item_to_collection` was given a trashed item.                |
+| `item_not_in_organization` | `add_item_to_collection` was given an item outside the collection's organisation.              |

@@ -43,6 +43,13 @@ export function movePath(id: string, organizationId: string): string {
   return `/move/${encodeURIComponent(id)}/${encodeURIComponent(organizationId)}`;
 }
 
+/**
+`PUT /object/item-collections/{id}`: replaces the whole list of collections an item is in (MCP-25).
+*/
+export function itemCollectionsPath(id: string): string {
+  return `/object/item-collections/${encodeURIComponent(id)}`;
+}
+
 export function fieldPath(field: 'password' | 'notes' | 'totp', id: string): string {
   return `/object/${field}/${encodeURIComponent(id)}`;
 }

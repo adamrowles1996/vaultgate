@@ -149,10 +149,7 @@ export class InMemoryVaultClient implements VaultClient {
     }
     this.#sequence += 1;
     const id = `item-new-${this.#sequence}`;
-    const secrets: ItemSecrets = {
-      ...(item.login?.password !== undefined && { password: item.login.password }),
-      ...(item.notes !== undefined && { notes: item.notes }),
-    };
+    const secrets = mergedSecrets({}, item);
     const summary: ItemSummary = {
       id,
       name: item.name,
@@ -218,6 +215,20 @@ export class InMemoryVaultClient implements VaultClient {
       ...existing.summary,
       organizationId: collection.organizationId,
       collectionIds: [collection.id],
+      revisionDate: FIXED_NOW,
+    };
+    this.#items.set(id, { ...existing, summary });
+    return this.#respond(summary);
+  }
+
+  addToCollection(id: string, collection: Collection): VaultResult<ItemSummary> {
+    const existing = this.#items.get(id);
+    if (existing === undefined) {
+      return this.#notFound(id);
+    }
+    const summary: ItemSummary = {
+      ...existing.summary,
+      collectionIds: [...existing.summary.collectionIds, collection.id],
       revisionDate: FIXED_NOW,
     };
     this.#items.set(id, { ...existing, summary });
