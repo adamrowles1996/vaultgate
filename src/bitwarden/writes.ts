@@ -5,25 +5,20 @@
  */
 import { z } from 'zod';
 
-import { ok, type Result } from '../result.ts';
+import { fail, ok, type Result } from '../result.ts';
+import { VaultError } from '../vault/client.ts';
 
 import { type Clock, sleep } from './clock.ts';
 import { newItemBody, patchedItemBody, summariseItem, withFieldEdits } from './items.ts';
-import { itemPath, movePath } from './requests.ts';
+import { itemPath, movePath, permanentDeletePath } from './requests.ts';
 import { itemSchema, type RawItem } from './types.ts';
 
 import type { BwServeApi } from './api.ts';
-import type {
-  Collection,
-  Folder,
-  ItemPatch,
-  ItemSummary,
-  NewItem,
-  VaultError,
-} from '../vault/client.ts';
+import type { Collection, Folder, ItemPatch, ItemSummary, NewItem } from '../vault/client.ts';
 
 const READ_AFTER_WRITE_BUDGET_MS = 5000;
 const READ_AFTER_WRITE_POLL_MS = 100;
+const READ_AFTER_SYNC_BUDGET_MS = 2000;
 
 const createdFolderSchema = z.object({ id: z.string(), name: z.string() });
 const anyDataSchema = z.unknown();
@@ -55,8 +50,9 @@ async function awaitRevision(
   { api, clock }: WriteContext,
   id: string,
   isVisible: (item: RawItem) => boolean,
+  budgetMs = READ_AFTER_WRITE_BUDGET_MS,
 ): RawResult {
-  const deadline = clock.now() + READ_AFTER_WRITE_BUDGET_MS;
+  const deadline = clock.now() + budgetMs;
   for (;;) {
     const current = await readItem(api, id);
     if (isSettled(current, isVisible) || clock.now() >= deadline) {
@@ -64,6 +60,19 @@ async function awaitRevision(
     }
     await sleep(clock, READ_AFTER_WRITE_POLL_MS).done;
   }
+}
+
+/**
+ * VAULT-22: an item straight after a sync. `bw serve` answers `/sync` a moment
+ * before it has put the new copy in place, and until then an item that exists
+ * can read as `not_found`, so that answer is believed only once it lasts.
+ */
+export async function readSyncedItem(
+  context: WriteContext,
+  id: string,
+): Promise<Result<ItemSummary, VaultError>> {
+  const item = await awaitRevision(context, id, () => true, READ_AFTER_SYNC_BUDGET_MS);
+  return item.ok ? ok(summariseItem(item.value)) : item;
 }
 
 async function summariseWhenVisible(
@@ -128,6 +137,37 @@ export async function trashItem(
   }
   const visible = await awaitRevision(context, id, (raw) => raw.deletedDate != null);
   return visible.ok ? ok(undefined) : visible;
+}
+
+/**
+ * MCP-26: a permanent delete, then a wait until the item is gone. Unlike the
+ * other writes, one that is still readable at the end of the budget is an
+ * error: "deleted" must never be said of an item that is still there.
+ */
+export async function deleteItem(
+  context: WriteContext,
+  id: string,
+): Promise<Result<void, VaultError>> {
+  const deleted = await context.api.call({
+    method: 'DELETE',
+    path: permanentDeletePath(id),
+    schema: anyDataSchema,
+    rejectedCode: 'invalid_item',
+  });
+  if (!deleted.ok) {
+    return deleted;
+  }
+  const deadline = context.clock.now() + READ_AFTER_WRITE_BUDGET_MS;
+  for (;;) {
+    const current = await readItem(context.api, id);
+    if (!current.ok) {
+      return current.error.code === 'not_found' ? ok(undefined) : current;
+    }
+    if (context.clock.now() >= deadline) {
+      return fail(new VaultError('vault_protocol_error', 'the item is still readable'));
+    }
+    await sleep(context.clock, READ_AFTER_WRITE_POLL_MS).done;
+  }
 }
 
 /**

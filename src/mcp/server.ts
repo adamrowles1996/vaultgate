@@ -18,6 +18,7 @@ import { ALL_TOOLS } from './tools/index.ts';
 import type { ActionsEngine } from '../actions/engine.ts';
 import type { AuditEvent, AuditSink } from '../audit/event.ts';
 import type { VerifiedToken } from '../auth/token-types.ts';
+import type { RateLimiter } from '../net/rate-limit.ts';
 import type { Result } from '../result.ts';
 import type { VaultClient } from '../vault/client.ts';
 
@@ -75,6 +76,14 @@ export interface ServerDependencies {
   MCP-19, MCP-20: `VAULTGATE_WRITE_ORGANIZATIONS`.
   */
   readonly writeOrganizations: readonly string[];
+  /**
+  MCP-27: shared by every client, so it outlives the call.
+  */
+  readonly syncBudget: RateLimiter;
+  /**
+  MCP-26: `VAULTGATE_ENABLE_PERMANENT_DELETE`.
+  */
+  readonly enablePermanentDelete: boolean;
 }
 
 function toCallToolResult(result: Result<Record<string, unknown>, ToolFailure>): CallToolResult {
@@ -106,6 +115,8 @@ function registerVaultTool(
       const startedAt = dependencies.now();
       const result = await tool.run(dependencies.vault, input, {
         writeOrganizations: dependencies.writeOrganizations,
+        syncBudget: dependencies.syncBudget,
+        now: dependencies.now,
       });
       const reference = tool.auditReference(input);
       const event: AuditEvent = {
@@ -146,7 +157,7 @@ export function createVaultMcpServer(
     { name: 'vaultgate', version: VERSION },
     { capabilities: { tools: {} }, instructions: instructionsFor(dependencies, context) },
   );
-  const allowed = toolsAllowedBy(context.scopes);
+  const allowed = toolsAllowedBy(context.scopes, dependencies.enablePermanentDelete);
   for (const tool of ALL_TOOLS) {
     if (allowed.includes(tool.name)) {
       registerVaultTool(server, tool, dependencies, context);

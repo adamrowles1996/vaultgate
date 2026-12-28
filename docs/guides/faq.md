@@ -56,8 +56,8 @@ allows the account to do; the write tools take a `folder_id`, not a collection.
 ## Can Claude create or change items?
 
 Only with `vault:write`, which is off by default. Set `VAULTGATE_ENABLE_WRITE_SCOPE=true`,
-restart, and tick the scope on the consent page when connecting. Even then there is no permanent
-delete, only the trash, and a password can be set without the agent ever seeing it
+restart, and tick the scope on the consent page when connecting. Even then an agent can
+only move an item to the trash, unless you also set `VAULTGATE_ENABLE_PERMANENT_DELETE`, and a password can be set without the agent ever seeing it
 (`generate_password: true`). See [Tools and scopes](tools-and-scopes.md).
 
 ## What data leaves my network?

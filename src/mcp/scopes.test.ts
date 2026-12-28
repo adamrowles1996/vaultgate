@@ -112,11 +112,17 @@ describe('scopes', () => {
   });
 
   it('MCP-7 lists only the tools the effective scopes allow', () => {
-    expect(toolsAllowedBy(['vault:generate'])).toStrictEqual([
+    expect(toolsAllowedBy(['vault:generate'], true)).toStrictEqual([
       'generate_password',
       'generate_passphrase',
     ]);
-    expect(toolsAllowedBy([])).toStrictEqual([]);
-    expect(toolsAllowedBy([...SCOPES])).toStrictEqual([...TOOL_NAMES]);
+    expect(toolsAllowedBy([], true)).toStrictEqual([]);
+    expect(toolsAllowedBy([...SCOPES], true)).toStrictEqual([...TOOL_NAMES]);
+  });
+
+  it('MCP-26 leaves the permanent delete out unless the operator enabled it', () => {
+    expect(toolsAllowedBy([...SCOPES], false)).toStrictEqual(
+      TOOL_NAMES.filter((name) => name !== 'delete_trashed_item'),
+    );
   });
 });

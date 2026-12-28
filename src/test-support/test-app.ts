@@ -57,6 +57,7 @@ export class FakeClock {
 
 export interface TestConfigOverrides {
   readonly VAULTGATE_ENABLE_WRITE_SCOPE?: string;
+  readonly VAULTGATE_ENABLE_PERMANENT_DELETE?: string;
   readonly VAULTGATE_ALLOWED_ORIGINS?: string;
   readonly VAULTGATE_TRUST_PROXY?: string;
   readonly VAULTGATE_TRUSTED_PROXY_HOPS?: string;

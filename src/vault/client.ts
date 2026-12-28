@@ -199,6 +199,10 @@ export interface VaultClient {
   sync(): VaultResult<void>;
   searchItems(query: SearchQuery): VaultResult<readonly ItemSummary[]>;
   getItem(id: string): VaultResult<ItemSummary>;
+  /**
+  VAULT-22: one item as the server has it now: a sync, then the read. No answer when the sync fails.
+  */
+  currentItem(id: string): VaultResult<ItemSummary>;
   getSecret(id: string, field: SecretField): VaultResult<SecretValue>;
   listFolders(): VaultResult<readonly Folder[]>;
   listCollections(): VaultResult<readonly Collection[]>;
@@ -207,6 +211,10 @@ export interface VaultClient {
   createItem(item: NewItem): VaultResult<ItemSummary>;
   updateItem(id: string, patch: ItemPatch): VaultResult<ItemSummary>;
   trashItem(id: string): VaultResult<void>;
+  /**
+  MCP-26: deletes an item for good; resolves once it can no longer be read.
+  */
+  deleteItem(id: string): VaultResult<void>;
   /**
   MCP-20: moves an item of the account's own vault into the collection's organisation.
   */

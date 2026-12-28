@@ -13,7 +13,7 @@ import {
   type ProtocolVersion,
   request,
 } from '../test-support/mcp-client.ts';
-import { createTestApp, TEST_METADATA_URL } from '../test-support/test-app.ts';
+import { createTestApp, TEST_METADATA_URL, testConfig } from '../test-support/test-app.ts';
 
 import { insufficientScopeChallenge } from './challenges.ts';
 import { TOOL_NAMES } from './scopes.ts';
@@ -62,7 +62,9 @@ describe.each(PROTOCOL_VERSIONS)('POST /mcp speaking protocol %s', (protocolVers
   });
 
   it('MCP-7 lists only the tools the token may call', async () => {
-    const { app, verifier } = createTestApp();
+    const { app, verifier } = createTestApp({
+      config: testConfig({ VAULTGATE_ENABLE_PERMANENT_DELETE: 'true' }),
+    });
     const readOnly = verifier.issue({ scopes: ['vault:read'] });
     expect(await listToolNames(app, { token: readOnly, protocolVersion })).toStrictEqual(
       READ_TOOLS,

@@ -47,7 +47,11 @@ Only what its token's scopes allow, and the operator picks those on the consent 
   secret values. Each secret
   is a separate, audited `get_secret` call for one field, and a token may make 120 calls a minute.
 - **Read a TOTP seed.** Only the current code is returned.
-- **Delete permanently.** `trash_item` moves items to the trash, where you can restore them.
+- **Delete permanently, unless you turn it on.** `trash_item` moves items to the trash, where you
+  can restore them. `VAULTGATE_ENABLE_PERMANENT_DELETE`, off by default, adds a tool that deletes
+  an item that has been in the trash for at least 7 days, named by both id and exact name. Nobody
+  can undo that. An agent that is tricked could trash an item and destroy it a week later if no one
+  restores it first: leave it off unless you need it.
 - **Run anything.** There is no tool that executes a command of the agent's choosing, reads a file
   or fetches a URL. The actions layer runs typed operations only at targets you defined, under your
   allowlists, and nothing ever executes on the vaultgate host.

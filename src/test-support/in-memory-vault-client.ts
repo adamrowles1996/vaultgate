@@ -90,6 +90,11 @@ export class InMemoryVaultClient implements VaultClient {
     return this.#respond(undefined);
   }
 
+  async currentItem(id: string): VaultResult<ItemSummary> {
+    const synced = await this.sync();
+    return synced.ok ? this.getItem(id) : synced;
+  }
+
   searchItems(query: SearchQuery): VaultResult<readonly ItemSummary[]> {
     const predicates = predicatesFor(query);
     const matches: ItemSummary[] = [];
@@ -207,6 +212,10 @@ export class InMemoryVaultClient implements VaultClient {
       summary: { ...existing.summary, deletedDate: FIXED_NOW },
     });
     return this.#respond(undefined);
+  }
+
+  deleteItem(id: string): VaultResult<void> {
+    return this.#items.delete(id) ? this.#respond(undefined) : this.#notFound(id);
   }
 
   moveItem(id: string, collection: Collection): VaultResult<ItemSummary> {

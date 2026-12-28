@@ -37,6 +37,13 @@ export function itemPath(id: string): string {
 }
 
 /**
+`DELETE` here removes the item for good, where `itemPath` moves it to the trash (MCP-26).
+*/
+export function permanentDeletePath(id: string): string {
+  return `${itemPath(id)}?permanent=true`;
+}
+
+/**
 `POST /move/{id}/{organizationId}`, the `bw serve` form of `bw move` (MCP-20).
 */
 export function movePath(id: string, organizationId: string): string {

@@ -85,7 +85,7 @@ bitwarden.com (US and EU), self-hosted Bitwarden and Vaultwarden.
   logged and does not affect readiness; the cached vault continues to serve reads. The supervisor
   records the time of the last successful sync and the error code of the last failed one, and
   `/readyz` reports the former (spec §10.2).
-- **VAULT-10** Write tools trigger no sync; they poll `GET /object/item/<id>` every 100 ms until
+- **VAULT-10** No sync follows a write; write tools poll `GET /object/item/<id>` every 100 ms until
   the new `revisionDate` (or, for trash, the `deletedDate`) is visible, bounded to 5 s, so a
   read-after-write is consistent. If the bound elapses the write has still succeeded, so the last
   observed item is returned rather than an error. A move to an organisation (MCP-20) polls
@@ -170,6 +170,10 @@ bitwarden.com (US and EU), self-hosted Bitwarden and Vaultwarden.
   time: in-process state reads lost the race and `bw serve` exited, and polls that arrived during
   the restart set off the next exit. Supervisor start-up keeps its own `GET /status` (VAULT-5),
   which this does not touch.
+- **VAULT-22** `VaultClient.currentItem` syncs, then reads one item, for a write that depends on what
+  the item holds now (MCP-27). If the sync fails it answers with that failure. `bw serve` answers
+  `/sync` a moment before it has put the new copy in place, and until then an item that exists can
+  read as `not_found`; the read is repeated every 100 ms for up to 2 s before that is believed.
 
 ## 5.5 Secret material in memory
 

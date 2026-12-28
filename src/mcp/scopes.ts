@@ -23,6 +23,7 @@ export const TOOL_NAMES = [
   'update_item',
   'move_item_to_collection',
   'trash_item',
+  'delete_trashed_item',
   'create_folder',
 ] as const;
 
@@ -41,6 +42,7 @@ export const TOOL_SCOPES: Readonly<Record<ToolName, Scope>> = {
   update_item: 'vault:write',
   move_item_to_collection: 'vault:write',
   trash_item: 'vault:write',
+  delete_trashed_item: 'vault:write',
   create_folder: 'vault:write',
 };
 
@@ -139,8 +141,16 @@ export function effectiveScopes(
 }
 
 /**
-The tools a token may see in `tools/list` (MCP-7).
-*/
-export function toolsAllowedBy(effective: readonly Scope[]): readonly ToolName[] {
-  return TOOL_NAMES.filter((tool) => effective.includes(TOOL_SCOPES[tool]));
+ * The tools a token may see in `tools/list` (MCP-7). The one that deletes for
+ * good exists only where the operator enabled it, whatever the token (MCP-26).
+ */
+export function toolsAllowedBy(
+  effective: readonly Scope[],
+  isPermanentDeleteEnabled: boolean,
+): readonly ToolName[] {
+  return TOOL_NAMES.filter(
+    (tool) =>
+      effective.includes(TOOL_SCOPES[tool]) &&
+      (isPermanentDeleteEnabled || tool !== 'delete_trashed_item'),
+  );
 }
