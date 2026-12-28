@@ -5,6 +5,7 @@ import { InMemoryVaultClient } from '../../test-support/in-memory-vault-client.t
 import { callTool } from '../../test-support/mcp-client.ts';
 import { failureCode, runOk } from '../../test-support/run-tool.ts';
 import { createTestApp } from '../../test-support/test-app.ts';
+import { VaultError } from '../../vault/client.ts';
 import { requiredScopes } from '../scopes.ts';
 
 import { toolCreateItem, toolUpdateItem } from './write.ts';
@@ -24,12 +25,48 @@ describe('MCP-24 one-time-code seeds', () => {
     expect(JSON.stringify(output)).not.toContain(SEED);
   });
 
-  it('MCP-24 update_item writes the seed and leaves the rest of the login alone', async () => {
+  it('MCP-24 update_item gives a login without a seed one, and leaves the rest of it alone', async () => {
+    const vault = new InMemoryVaultClient();
+    await runOk(toolCreateItem, vault, { ...LOGIN, password: 'given-pw' });
+    const output = await runOk(toolUpdateItem, vault, { item_id: 'item-new-1', totp: ADDRESS });
+    expect(output['item']).toMatchObject({ login: { has_password: true, has_totp: true } });
+    expect(vault.storedSecrets('item-new-1')).toStrictEqual({
+      password: 'given-pw',
+      totpSeed: ADDRESS,
+    });
+    expect(JSON.stringify(output)).not.toContain(SEED);
+  });
+
+  it('MCP-24 never replaces a seed unless the call says so', async () => {
     const vault = new InMemoryVaultClient();
     const before = vault.storedSecrets('item-login');
-    const output = await runOk(toolUpdateItem, vault, { item_id: 'item-login', totp: ADDRESS });
-    expect(vault.storedSecrets('item-login')).toStrictEqual({ ...before, totpSeed: ADDRESS });
-    expect(JSON.stringify(output)).not.toContain(SEED);
+    const input = { item_id: 'item-login', name: 'Renamed', totp: SEED };
+    expect(await failureCode(toolUpdateItem, vault, input)).toBe('totp_already_set');
+    expect(await failureCode(toolUpdateItem, vault, { ...input, replace_totp: false })).toBe(
+      'totp_already_set',
+    );
+    expect(vault.storedSecrets('item-login')).toStrictEqual(before);
+    await runOk(toolUpdateItem, vault, { ...input, replace_totp: true });
+    expect(vault.storedSecrets('item-login')).toStrictEqual({ ...before, totpSeed: SEED });
+  });
+
+  it('MCP-24 syncs before it looks for a seed, and writes nothing when the sync fails', async () => {
+    const vault = new InMemoryVaultClient();
+    await runOk(toolCreateItem, vault, LOGIN);
+    const sync = vault.sync.bind(vault);
+    vault.sync = async (): ReturnType<InMemoryVaultClient['sync']> => {
+      // Another client set this one; until the sync only the server knows.
+      await vault.updateItem('item-new-1', { login: { totp: ADDRESS } });
+      return sync();
+    };
+    const input = { item_id: 'item-new-1', totp: SEED };
+    expect(await failureCode(toolUpdateItem, vault, input)).toBe('totp_already_set');
+    expect(vault.storedSecrets('item-new-1')?.totpSeed).toBe(ADDRESS);
+    vault.sync = (): ReturnType<InMemoryVaultClient['sync']> =>
+      Promise.resolve({ ok: false, error: new VaultError('vault_unavailable', 'down') });
+    const forced = { ...input, replace_totp: true };
+    expect(await failureCode(toolUpdateItem, vault, forced)).toBe('vault_unavailable');
+    expect(vault.storedSecrets('item-new-1')?.totpSeed).toBe(ADDRESS);
   });
 
   it.each([
@@ -83,11 +120,17 @@ describe('MCP-24 one-time-code seeds', () => {
     const { app, verifier, audit } = createTestApp();
     const token = verifier.issue({ scopes: [...SCOPES] });
     const replies = [
+      await callTool(
+        app,
+        'update_item',
+        { item_id: 'item-login', totp: SEED, replace_totp: true },
+        { token },
+      ),
       await callTool(app, 'update_item', { item_id: 'item-login', totp: SEED }, { token }),
       await callTool(app, 'update_item', { item_id: 'item-note', totp: SEED }, { token }),
       await callTool(app, 'create_item', { ...LOGIN, totp: `${SEED}!` }, { token }),
     ];
-    expect(replies.map((reply) => reply.isError)).toStrictEqual([false, true, true]);
+    expect(replies.map((reply) => reply.isError)).toStrictEqual([false, true, true, true]);
     expect(replies.filter((reply) => reply.text.includes(SEED))).toStrictEqual([]);
     expect(JSON.stringify(audit.events)).not.toContain(SEED);
   });

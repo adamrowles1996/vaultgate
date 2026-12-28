@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { fail, ok, type Result } from '../../result.ts';
 import { VaultError } from '../../vault/client.ts';
 
+import { currentItem } from './current-item.ts';
 import {
   defineTool,
   type Tool,
@@ -101,20 +102,22 @@ export const toolMoveItemToCollection: Tool = defineTool({
   annotations: { ...WRITE, title: 'Move item to collection' },
   inputSchema: moveInput,
   outputSchema: moveOutput,
-  auditReference: (input) => ({ itemId: input.item_id }),
+  auditReference: (input) => ({ itemId: input.item_id, collectionId: input.collection_id }),
   run: runMove,
 });
 
 /**
  * MCP-25: only an item already in the collection's own organisation, and not
- * trashed, can be added to it.
+ * trashed, can be added to it. `bw` replaces an item's whole list of
+ * collections, so it must be the server's list that is sent back, not an
+ * older local one: that would undo what somebody changed since.
  */
 async function sharedItem(
   vault: VaultClient,
   id: string,
   collection: Collection,
 ): Promise<Result<ItemSummary, ToolFailure>> {
-  const item = await vault.getItem(id);
+  const item = await currentItem(vault, id);
   if (!item.ok) {
     return item;
   }
@@ -152,8 +155,8 @@ export const toolAddItemToCollection: Tool = defineTool({
   description:
     'Adds one organisation item to a further collection of the same organisation, so the people ' +
     'with access to that collection can use it too, and returns its summary with every ' +
-    'collection_id it is now in; never a secret value. It never takes the item out of a ' +
-    'collection, and an item already in that one is returned unchanged. Use list_collections ' +
+    'collection_id it is now in; never a secret value. It syncs the vault first and never takes ' +
+    'the item out of a collection, and an item already in that one is returned unchanged. Use list_collections ' +
     "for a collection_id, and move_item_to_collection for an item in the account's own vault. " +
     "Refused with policy_denied when the operator does not let items be written into the collection's " +
     'organisation, item_not_in_organization when the item is not in that organisation, and ' +
@@ -161,6 +164,6 @@ export const toolAddItemToCollection: Tool = defineTool({
   annotations: { ...WRITE, idempotentHint: true, title: 'Add item to collection' },
   inputSchema: moveInput,
   outputSchema: moveOutput,
-  auditReference: (input) => ({ itemId: input.item_id }),
+  auditReference: (input) => ({ itemId: input.item_id, collectionId: input.collection_id }),
   run: runAdd,
 });

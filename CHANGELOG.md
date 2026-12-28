@@ -10,10 +10,14 @@ All notable changes to this project are documented here. The format follows
 
 - `create_item` and `update_item` take `totp`, the seed for a login's one-time codes (MCP-24). Like
   an explicit password it needs `vault:reveal` as well as `vault:write`, and it is never returned,
-  logged or audited. A value that is not a usable seed is refused.
+  logged or audited. A value that is not a usable seed is refused, and `update_item` replaces a
+  seed the item already has only with `replace_totp: true`.
 - `add_item_to_collection` adds an organisation's item to one more collection of the same
-  organisation, keeping the ones it is in (MCP-25). It writes only into organisations listed in
+  organisation, keeping the ones it is in (MCP-25). It syncs first, so a change made elsewhere is
+  not undone. It writes only into organisations listed in
   `VAULTGATE_WRITE_ORGANIZATIONS`.
+- The audit event of `move_item_to_collection` and `add_item_to_collection` names the collection
+  (MCP-13).
 
 ### Fixed
 

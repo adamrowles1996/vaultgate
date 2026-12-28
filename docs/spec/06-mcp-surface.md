@@ -94,15 +94,19 @@ join this surface only on a deployment that enables the layer, for tokens with a
   refused as invalid input, without being repeated, because a mistyped seed would be stored and
   then give wrong codes. A seed is secret material: like an explicit password it needs
   `vault:reveal` as well, and no tool returns it (MCP-11). Only a login holds a seed; for any other
-  item the call is refused with `conflicting_arguments` and changes nothing. On an existing login
-  it replaces the seed and leaves the username, password and addresses as they are.
+  item the call is refused with `conflicting_arguments` and changes nothing. `update_item` syncs the
+  vault before it looks at the item. When the item already has a seed it refuses with
+  `totp_already_set`, changing nothing, unless the call also gives `replace_totp: true`: nothing
+  keeps the old seed, and losing it can lock an account out for good. If the sync fails nothing is
+  written. The username, password and addresses stay as they are.
 - **MCP-25** `add_item_to_collection` takes an `item_id` and a `collection_id` and adds an
   organisation's item to one more collection of the same organisation. The collection is checked
   exactly as in MCP-19, first. An item that is not in that collection's organisation, one in the
   account's own vault included, is refused with `item_not_in_organization`, and a trashed one with
-  `item_in_trash`; neither changes anything. The item stays in every collection it was in: `bw`
-  replaces the whole list, so vaultgate reads the list immediately before and sends it back with
-  the new one. An item already in the collection is returned unchanged, without a write. The
+  `item_in_trash`; neither changes anything. The item stays in every collection it is in: `bw`
+  replaces the whole list, so vaultgate syncs the vault, reads the list and sends it back with the
+  new one. Without the sync, a collection somebody added or removed since the last one would be
+  undone. If the sync fails nothing is written. An item already in the collection is returned unchanged, without a write. The
   result is the item's summary, never a secret value. No tool removes an item from a collection.
 - **MCP-21** `search_items` pages through every item a search matches. Results are ordered by
   item id, compared code unit by code unit; `limit` sets the page size (default 50, at most
@@ -192,8 +196,9 @@ join this surface only on a deployment that enables the layer, for tokens with a
 - **MCP-13** Every tool call appends one audit event: timestamp, client id, client name, operator
   id, token id (first 12 hex of the hash), tool, outcome (`ok` | `denied` | `error:<code>`),
   item id if any, field name for `get_secret`, duration in ms, request id, source IP. Never the
-  arguments or results. `move_item_to_collection` and `add_item_to_collection` record their item
-  id like `update_item` and `trash_item`.
+  other arguments, and never the results. `move_item_to_collection` and `add_item_to_collection`
+  record their item id like `update_item` and `trash_item`, and the collection id in the event's
+  details, so the trail shows where an item was shared.
 - **MCP-14** Authorization events are audited too: login success/failure, consent granted/denied,
   token issued/refreshed/revoked, client registered, recovery code used, bootstrap consumed.
 - **MCP-15** Audit rows are append-only from the application's point of view (no update/delete

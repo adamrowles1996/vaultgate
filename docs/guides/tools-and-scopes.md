@@ -168,7 +168,8 @@ vaultgate waits to read the item back), read the item with `get_item` before try
 ### `add_item_to_collection` (`vault:write`)
 
 Adds an organisation's item to one more collection of the same organisation, so the people with
-access to that collection can use it too. The item stays in every collection it was in.
+access to that collection can use it too. Vaultgate syncs the vault first, and the item stays in
+every collection it is in.
 
 | Input           | Meaning                                                            |
 | --------------- | ------------------------------------------------------------------ |
@@ -197,17 +198,18 @@ with `vault:write` can still only write to the account's own vault.
 
 Partial update: only the fields given change.
 
-| Input                                           | Meaning                                                                                    |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `item_id`                                       | Required.                                                                                  |
-| `name`, `username`, `uris`, `notes`, `favorite` | Optional.                                                                                  |
-| `folder_id`                                     | A folder id, or `null` to move the item out of its folder.                                 |
-| `generate_password: true`                       | Rotate the password to a new generated one without seeing it.                              |
-| `password`                                      | An explicit value. Needs `vault:reveal` as well as `vault:write`.                          |
-| `totp`                                          | Replaces the one-time-code seed of a login. Needs `vault:reveal` as well as `vault:write`. |
-| `set_fields`                                    | Custom fields to write: `{ name, value, kind? }`, see below.                               |
-| `rename_fields`                                 | Custom fields to rename: `{ from, to }`.                                                   |
-| `remove_fields`                                 | Names of custom fields to delete.                                                          |
+| Input                                           | Meaning                                                                                             |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `item_id`                                       | Required.                                                                                           |
+| `name`, `username`, `uris`, `notes`, `favorite` | Optional.                                                                                           |
+| `folder_id`                                     | A folder id, or `null` to move the item out of its folder.                                          |
+| `generate_password: true`                       | Rotate the password to a new generated one without seeing it.                                       |
+| `password`                                      | An explicit value. Needs `vault:reveal` as well as `vault:write`.                                   |
+| `totp`                                          | The one-time-code seed of a login. Needs `vault:reveal` as well as `vault:write`.                   |
+| `replace_totp: true`                            | Needed to replace a seed the item already has (`totp_already_set` otherwise). The old seed is lost. |
+| `set_fields`                                    | Custom fields to write: `{ name, value, kind? }`, see below.                                        |
+| `rename_fields`                                 | Custom fields to rename: `{ from, to }`.                                                            |
+| `remove_fields`                                 | Names of custom fields to delete.                                                                   |
 
 `uris` replaces every address of the login. When `redacted_uris` names one, read it with
 `get_secret` first, or the part withheld is lost.
@@ -531,3 +533,4 @@ every code has one fixed message and `detail` is the only variable part.
 | `item_in_organization`     | `move_item_to_collection` was given an item already in an organisation.                        |
 | `item_in_trash`            | `move_item_to_collection` or `add_item_to_collection` was given a trashed item.                |
 | `item_not_in_organization` | `add_item_to_collection` was given an item outside the collection's organisation.              |
+| `totp_already_set`         | `update_item` was given `totp` for an item that has one, without `replace_totp: true`.         |

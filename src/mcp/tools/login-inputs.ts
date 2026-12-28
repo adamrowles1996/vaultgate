@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { fail, ok, type Result } from '../../result.ts';
 
+import { currentItem } from './current-item.ts';
 import { ToolError, type ToolFailure } from './definition.ts';
 import { DEFAULT_PASSWORD_LENGTH } from './generate.ts';
 
@@ -83,6 +84,32 @@ MCP-24: only a login holds a seed; any other item would drop it without a word.
 */
 export function seedNeedsLogin(): Result<never, ToolFailure> {
   return fail(new ToolError('conflicting_arguments', 'only a login can hold a one-time-code seed'));
+}
+
+/**
+ * MCP-24: whether an existing item may take the seed an update gives. Nothing
+ * keeps the old seed, and losing it can lock an account out for good, so one
+ * that is already there is replaced only when the call says so.
+ */
+export async function checkSeedUpdate(
+  vault: VaultClient,
+  input: { readonly item_id: string; readonly replace_totp: boolean },
+): Promise<Result<void, ToolFailure>> {
+  const item = await currentItem(vault, input.item_id);
+  if (!item.ok) {
+    return item;
+  }
+  if (item.value.type !== 'login') {
+    return seedNeedsLogin();
+  }
+  return item.value.login?.hasTotp === true && !input.replace_totp
+    ? fail(
+        new ToolError(
+          'totp_already_set',
+          'the item already has a one-time-code seed; nothing was changed',
+        ),
+      )
+    : ok(undefined);
 }
 
 interface LoginInputs {

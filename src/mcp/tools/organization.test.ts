@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { SCOPES } from '../../scopes/registry.ts';
 import { InMemoryVaultClient } from '../../test-support/in-memory-vault-client.ts';
+import { callTool } from '../../test-support/mcp-client.ts';
 import { failureCode, runOk } from '../../test-support/run-tool.ts';
+import { createTestApp, testConfig } from '../../test-support/test-app.ts';
 import { CANARIES, CANARY, FIXTURE_ITEMS } from '../../test-support/vault-fixture.ts';
 import { VaultError } from '../../vault/client.ts';
 
@@ -112,7 +115,10 @@ describe('move_item_to_collection', () => {
   });
 
   it('MCP-13 audits the moved item id', () => {
-    expect(toolMoveItemToCollection.auditReference(MOVE)).toStrictEqual({ itemId: 'item-note' });
+    expect(toolMoveItemToCollection.auditReference(MOVE)).toStrictEqual({
+      itemId: 'item-note',
+      collectionId: 'collection-infra',
+    });
   });
 });
 
@@ -180,6 +186,32 @@ describe('add_item_to_collection', () => {
     expect(item.ok && item.value.collectionIds).toStrictEqual(['collection-infra']);
   });
 
+  it('MCP-25 syncs first, so collections changed elsewhere are kept as they now are', async () => {
+    const vault = vaultWith();
+    const sync = vault.sync.bind(vault);
+    vault.sync = async (): ReturnType<InMemoryVaultClient['sync']> => {
+      // Another client added this one; until the sync only the server knows.
+      await vault.addToCollection('item-login', { ...APPS, id: 'collection-elsewhere' });
+      return sync();
+    };
+    const output = await runOk(toolAddItemToCollection, vault, ADD, WRITABLE);
+    expect(output['item']).toMatchObject({
+      collection_ids: ['collection-infra', 'collection-elsewhere', 'collection-apps'],
+    });
+  });
+
+  it('MCP-25 changes nothing when the sync fails', async () => {
+    const vault = vaultWith();
+    vault.sync = (): ReturnType<InMemoryVaultClient['sync']> =>
+      Promise.resolve({ ok: false, error: new VaultError('vault_unavailable', 'down') });
+    vault.addToCollection = (): never => {
+      throw new Error('written without a sync');
+    };
+    expect(await failureCode(toolAddItemToCollection, vault, ADD, WRITABLE)).toBe(
+      'vault_unavailable',
+    );
+  });
+
   it('MCP-25 refuses a trashed item', async () => {
     const vault = vaultWith();
     await vault.trashItem('item-login');
@@ -193,7 +225,20 @@ describe('add_item_to_collection', () => {
     expect(await failureCode(toolAddItemToCollection, vault, ADD, WRITABLE)).toBe('invalid_item');
   });
 
-  it('MCP-13 audits the item id', () => {
-    expect(toolAddItemToCollection.auditReference(ADD)).toStrictEqual({ itemId: 'item-login' });
+  it('MCP-13 audits the item id and the collection it was shared into', async () => {
+    expect(toolAddItemToCollection.auditReference(ADD)).toStrictEqual({
+      itemId: 'item-login',
+      collectionId: 'collection-apps',
+    });
+    const config = { ...testConfig(), writeOrganizations: ['org-acme'] };
+    const { app, verifier, audit } = createTestApp({ config });
+    const token = verifier.issue({ scopes: [...SCOPES] });
+    const input = { item_id: 'item-login', collection_id: 'collection-infra' };
+    await callTool(app, 'add_item_to_collection', input, { token });
+    expect(audit.events.at(-1)).toMatchObject({
+      action: 'add_item_to_collection',
+      itemId: 'item-login',
+      details: { collectionId: 'collection-infra' },
+    });
   });
 });

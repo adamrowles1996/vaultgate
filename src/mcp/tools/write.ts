@@ -8,7 +8,13 @@ import { z } from 'zod';
 import { ok } from '../../result.ts';
 
 import { defineTool, type Tool, type ToolRun, WRITE } from './definition.ts';
-import { loginFields, loginSecretInputs, resolvePassword, seedNeedsLogin } from './login-inputs.ts';
+import {
+  checkSeedUpdate,
+  loginFields,
+  loginSecretInputs,
+  resolvePassword,
+  seedNeedsLogin,
+} from './login-inputs.ts';
 import { collectionIdSchema, writableCollection } from './organization.ts';
 import { folderSchema, itemIdSchema, itemSummarySchema, toItemSummaryOutput } from './schemas.ts';
 
@@ -164,6 +170,13 @@ const updateInput = z.strictObject({
   folder_id: z.string().nullable().optional(),
   favorite: z.boolean().optional(),
   ...loginSecretInputs,
+  replace_totp: z
+    .boolean()
+    .default(false)
+    .describe(
+      'Set true to replace a one-time-code seed the item already has. The old one is lost, which ' +
+        'can lock the account out for good.',
+    ),
   ...fieldInputs,
 });
 
@@ -182,12 +195,9 @@ function patchOf(input: z.output<typeof updateInput>, password: string | undefin
 
 const runUpdateItem: ToolRun<typeof updateInput, typeof itemOutput> = async (vault, input) => {
   if (input.totp !== undefined) {
-    const item = await vault.getItem(input.item_id);
-    if (!item.ok) {
-      return item;
-    }
-    if (item.value.type !== 'login') {
-      return seedNeedsLogin();
+    const allowed = await checkSeedUpdate(vault, input);
+    if (!allowed.ok) {
+      return allowed;
     }
   }
   const password = await resolvePassword(vault, input);
@@ -204,7 +214,8 @@ export const toolUpdateItem: Tool = defineTool({
     'Partially updates one item: name, username, URIs, notes, folder (null to clear), favourite ' +
     'flag, password, one-time-code seed (totp) and custom fields. Only the fields given change. Set generate_password: true ' +
     'to rotate the password to a new generated one without seeing it; an explicit password or ' +
-    'totp also needs vault:reveal. Custom fields are matched by exact name and each may be named once: ' +
+    'totp also needs vault:reveal. A seed the item already has is refused with totp_already_set ' +
+    'unless replace_totp is true. Custom fields are matched by exact name and each may be named once: ' +
     'set_fields writes values (creating a missing field, hidden unless kind says otherwise), ' +
     'rename_fields renames fields keeping their values, remove_fields deletes fields; a ' +
     'non-empty hidden value in set_fields also needs vault:reveal. Returns the updated summary, ' +

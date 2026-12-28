@@ -160,7 +160,8 @@ export async function moveItem(
 /**
  * MCP-25: `bw serve` replaces the whole list, so the collections the item is
  * in are read just before and sent back with the new one; then a wait until
- * the item reads as a member (VAULT-10).
+ * the item reads as a member (VAULT-10). The caller syncs first, so that the
+ * list read here is the server's.
  */
 export async function addItemToCollection(
   context: WriteContext,

@@ -37,11 +37,15 @@ export class ToolError extends Error {
 export type ToolFailure = VaultError | ToolError;
 
 /**
-What the audit trail may know about a call (MCP-13): an item id and, for `get_secret`, a field name.
+What the audit trail may know about a call (MCP-13): an item id and, where they apply, a field name or a collection id.
 */
 interface AuditReference {
   readonly itemId?: string;
   readonly field?: string;
+  /**
+  The collection an item was put into, so the trail shows where it was shared.
+  */
+  readonly collectionId?: string;
 }
 
 /**
