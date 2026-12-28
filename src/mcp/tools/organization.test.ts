@@ -241,4 +241,29 @@ describe('add_item_to_collection', () => {
       details: { collectionId: 'collection-infra' },
     });
   });
+
+  it('MCP-27 shares one sync budget between clients and between the tools that sync', async () => {
+    const config = { ...testConfig(), writeOrganizations: ['org-acme'] };
+    const { app, verifier, clock } = createTestApp({ config });
+    const add = { item_id: 'item-login', collection_id: 'collection-infra' };
+    const seed = { item_id: 'item-login', totp: 'A2B3C4D5E6F7A2B3', replace_totp: true };
+    const first = verifier.issue({ scopes: [...SCOPES] });
+    const second = verifier.issue({ scopes: [...SCOPES] });
+    const outcomes: string[] = [];
+    async function call(tool: string, input: unknown, token: string): Promise<void> {
+      const reply = await callTool(app, tool, input, { token });
+      outcomes.push(reply.isError ? reply.text : 'ok');
+    }
+    for (const token of [first, second, first]) {
+      await call('add_item_to_collection', add, token);
+      await call('update_item', seed, token);
+    }
+    expect(outcomes.slice(0, 5)).toStrictEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+    expect(outcomes[5]).toContain('rate_limited');
+    outcomes.length = 0;
+    await call('update_item', { item_id: 'item-login', username: 'renamed' }, first);
+    clock.advance(90_000);
+    await call('update_item', seed, first);
+    expect(outcomes).toStrictEqual(['ok', 'ok']);
+  });
 });

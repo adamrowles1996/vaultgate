@@ -90,6 +90,11 @@ export class InMemoryVaultClient implements VaultClient {
     return this.#respond(undefined);
   }
 
+  async currentItem(id: string): VaultResult<ItemSummary> {
+    const synced = await this.sync();
+    return synced.ok ? this.getItem(id) : synced;
+  }
+
   searchItems(query: SearchQuery): VaultResult<readonly ItemSummary[]> {
     const predicates = predicatesFor(query);
     const matches: ItemSummary[] = [];

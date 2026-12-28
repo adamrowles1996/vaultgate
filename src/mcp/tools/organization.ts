@@ -112,16 +112,8 @@ export const toolMoveItemToCollection: Tool = defineTool({
  * collections, so it must be the server's list that is sent back, not an
  * older local one: that would undo what somebody changed since.
  */
-async function sharedItem(
-  vault: VaultClient,
-  id: string,
-  collection: Collection,
-): Promise<Result<ItemSummary, ToolFailure>> {
-  const item = await currentItem(vault, id);
-  if (!item.ok) {
-    return item;
-  }
-  if (item.value.organizationId !== collection.organizationId) {
+function sharedItem(item: ItemSummary, collection: Collection): Result<ItemSummary, ToolFailure> {
+  if (item.organizationId !== collection.organizationId) {
     return fail(
       new ToolError(
         'item_not_in_organization',
@@ -130,8 +122,8 @@ async function sharedItem(
       ),
     );
   }
-  return item.value.deletedDate === null
-    ? item
+  return item.deletedDate === null
+    ? ok(item)
     : fail(new ToolError('item_in_trash', 'the item is in the trash'));
 }
 
@@ -140,7 +132,11 @@ const runAdd: ToolRun<typeof moveInput, typeof moveOutput> = async (vault, input
   if (!collection.ok) {
     return collection;
   }
-  const item = await sharedItem(vault, input.item_id, collection.value);
+  const current = await currentItem(vault, input.item_id, settings);
+  if (!current.ok) {
+    return current;
+  }
+  const item = sharedItem(current.value, collection.value);
   if (!item.ok) {
     return item;
   }

@@ -16,6 +16,8 @@ All notable changes to this project are documented here. The format follows
   organisation, keeping the ones it is in (MCP-25). It syncs first, so a change made elsewhere is
   not undone. It writes only into organisations listed in
   `VAULTGATE_WRITE_ORGANIZATIONS`.
+- Writes that sync the vault first share a budget of five, then one every 90 seconds (MCP-27).
+  Without it, a batch could use up the server's sign-in limit, which stops `bw serve`.
 - The audit event of `move_item_to_collection` and `add_item_to_collection` names the collection
   (MCP-13).
 

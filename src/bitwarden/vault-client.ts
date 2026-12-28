@@ -32,6 +32,7 @@ import {
   createFolder,
   createItem,
   moveItem,
+  readSyncedItem,
   trashItem,
   updateItem,
 } from './writes.ts';
@@ -187,6 +188,11 @@ export class BwServeVaultClient implements VaultClient {
   async getItem(id: string): VaultResult<ItemSummary> {
     const raw = await this.#api.call({ method: 'GET', path: itemPath(id), schema: itemSchema });
     return raw.ok ? ok(summariseItem(raw.value)) : raw;
+  }
+
+  async currentItem(id: string): VaultResult<ItemSummary> {
+    const synced = await this.sync();
+    return synced.ok ? readSyncedItem({ api: this.#api, clock: this.#clock }, id) : synced;
   }
 
   async getSecret(id: string, field: SecretField): VaultResult<SecretValue> {

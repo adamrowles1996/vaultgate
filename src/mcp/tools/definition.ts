@@ -4,6 +4,7 @@
  * registration and wraps it with scope filtering and auditing.
  */
 
+import type { RateLimiter } from '../../net/rate-limit.ts';
 import type { Result } from '../../result.ts';
 import type { VaultClient, VaultError } from '../../vault/client.ts';
 import type { ToolName } from '../scopes.ts';
@@ -61,6 +62,10 @@ export interface ToolSettings {
   MCP-19, MCP-20, MCP-25: organisation ids `VAULTGATE_WRITE_ORGANIZATIONS` lets items be written into.
   */
   readonly writeOrganizations: readonly string[];
+  /**
+  MCP-27: what a tool that syncs the vault first draws on.
+  */
+  readonly syncBudget: RateLimiter;
 }
 
 export type ToolRun<Input extends z.ZodType, Output extends OutputSchema> = (

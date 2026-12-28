@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { fail, ok, type Result } from '../../result.ts';
 
 import { currentItem } from './current-item.ts';
-import { ToolError, type ToolFailure } from './definition.ts';
+import { ToolError, type ToolFailure, type ToolSettings } from './definition.ts';
 import { DEFAULT_PASSWORD_LENGTH } from './generate.ts';
 
 import type { NewLoginFields, VaultClient } from '../../vault/client.ts';
@@ -94,8 +94,9 @@ export function seedNeedsLogin(): Result<never, ToolFailure> {
 export async function checkSeedUpdate(
   vault: VaultClient,
   input: { readonly item_id: string; readonly replace_totp: boolean },
+  settings: ToolSettings,
 ): Promise<Result<void, ToolFailure>> {
-  const item = await currentItem(vault, input.item_id);
+  const item = await currentItem(vault, input.item_id, settings);
   if (!item.ok) {
     return item;
   }

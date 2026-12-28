@@ -511,18 +511,20 @@ every code has one fixed message and `detail` is the only variable part.
 
 ## Limits
 
-| Limit                | Value                                               |
-| -------------------- | --------------------------------------------------- |
-| Tool calls per token | 120 per minute; `429` with `Retry-After` beyond it. |
-| Search results       | 50 per call; `truncated: true` signals more.        |
-| Request body         | 256 KiB; `413` beyond it.                           |
-| Access token         | 1 hour by default (`VAULTGATE_ACCESS_TOKEN_TTL`).   |
+| Limit                  | Value                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool calls per token   | 120 per minute; `429` with `Retry-After` beyond it.                                                                                                     |
+| Writes that sync first | 5, then one every 90 seconds, for all clients together; `rate_limited` beyond it (`update_item` when it is given `totp`, and `add_item_to_collection`). |
+| Search results         | 50 per call; `truncated: true` signals more.                                                                                                            |
+| Request body           | 256 KiB; `413` beyond it.                                                                                                                               |
+| Access token           | 1 hour by default (`VAULTGATE_ACCESS_TOKEN_TTL`).                                                                                                       |
 
 ## Error codes
 
 | Code                       | Meaning                                                                                        |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `vault_unavailable`        | `bw serve` is not running or not unlocked. Check `/readyz` and the log.                        |
+| `rate_limited`             | Too many writes that sync the vault first. Nothing was changed; try again in 90 seconds.       |
 | `not_found`                | No such item, folder or secret field.                                                          |
 | `ambiguous`                | A name matched more than one object.                                                           |
 | `invalid_item`             | The vault rejected a write (validation).                                                       |

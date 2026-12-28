@@ -193,9 +193,13 @@ function patchOf(input: z.output<typeof updateInput>, password: string | undefin
   };
 }
 
-const runUpdateItem: ToolRun<typeof updateInput, typeof itemOutput> = async (vault, input) => {
+const runUpdateItem: ToolRun<typeof updateInput, typeof itemOutput> = async (
+  vault,
+  input,
+  settings,
+) => {
   if (input.totp !== undefined) {
-    const allowed = await checkSeedUpdate(vault, input);
+    const allowed = await checkSeedUpdate(vault, input, settings);
     if (!allowed.ok) {
       return allowed;
     }
