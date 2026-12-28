@@ -162,13 +162,8 @@ export class FakeBwServe {
 
   #listItems(query: Record<string, string | undefined>): FixtureItem[] {
     const filters = itemFilters(query);
-    const matches: FixtureItem[] = [];
-    for (const item of this.items.values()) {
-      if (filters.every((matcher) => matcher(item))) {
-        matches.push(item);
-      }
-    }
-    return matches;
+    const items: Iterable<FixtureItem> = this.items.values();
+    return [...items].filter((item) => filters.every((matcher) => matcher(item)));
   }
 
   #mountReads(): void {
@@ -250,7 +245,11 @@ export class FakeBwServe {
       if (previous === undefined) {
         return context.json(failure('Not found.'), 404);
       }
-      this.items.set(id, { ...previous, deletedDate: this.#nextRevision() });
+      if (context.req.query('permanent') === 'true') {
+        this.items.delete(id);
+      } else {
+        this.items.set(id, { ...previous, deletedDate: this.#nextRevision() });
+      }
       this.#markWritten(id, previous);
       return context.json(success());
     });

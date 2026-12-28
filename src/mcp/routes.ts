@@ -187,6 +187,7 @@ function serve(gate: Gate, context: McpContext, exchange: Exchange): Promise<Res
     now,
     engine: gate.dependencies.engine,
     writeOrganizations: config.writeOrganizations,
+    enablePermanentDelete: config.enablePermanentDelete,
   };
   const handler = createMcpHandler(() => createVaultMcpServer(server, callContext), {
     onerror: (error) => {

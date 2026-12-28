@@ -50,6 +50,10 @@ export interface Config {
   readonly dataDir: string;
   readonly enableWriteScope: boolean;
   /**
+  MCP-26: whether `delete_trashed_item` exists.
+  */
+  readonly enablePermanentDelete: boolean;
+  /**
   MCP-19, MCP-20: organisation ids `create_item` and `move_item_to_collection` may write into.
   */
   readonly writeOrganizations: readonly string[];
@@ -98,6 +102,7 @@ function toConfig(data: ParsedEnvironment): Config {
     allowedOrigins: data.VAULTGATE_ALLOWED_ORIGINS,
     dataDir: data.VAULTGATE_DATA_DIR,
     enableWriteScope: data.VAULTGATE_ENABLE_WRITE_SCOPE,
+    enablePermanentDelete: data.VAULTGATE_ENABLE_PERMANENT_DELETE,
     writeOrganizations: data.VAULTGATE_WRITE_ORGANIZATIONS,
     oauthClients: data.VAULTGATE_OAUTH_CLIENTS,
     accessTokenTtlMs: data.VAULTGATE_ACCESS_TOKEN_TTL,

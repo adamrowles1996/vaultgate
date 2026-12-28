@@ -27,7 +27,7 @@ import {
   statusDataSchema,
   stringDataSchema,
 } from './types.ts';
-import { createFolder, createItem, moveItem, trashItem, updateItem } from './writes.ts';
+import { createFolder, createItem, deleteItem, moveItem, trashItem, updateItem } from './writes.ts';
 
 import type { Clock } from './clock.ts';
 import type {
@@ -261,6 +261,10 @@ export class BwServeVaultClient implements VaultClient {
 
   trashItem(id: string): VaultResult<void> {
     return trashItem({ api: this.#api, clock: this.#clock }, id);
+  }
+
+  deleteItem(id: string): VaultResult<void> {
+    return deleteItem({ api: this.#api, clock: this.#clock }, id);
   }
 
   moveItem(id: string, collection: Collection): VaultResult<ItemSummary> {

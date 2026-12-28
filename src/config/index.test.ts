@@ -57,6 +57,7 @@ describe('loadConfig', () => {
       allowedOrigins: [],
       dataDir: './data',
       enableWriteScope: false,
+      enablePermanentDelete: false,
       writeOrganizations: [],
       oauthClients: [],
       accessTokenTtlMs: 3_600_000,
@@ -119,6 +120,7 @@ describe('loadConfig', () => {
         VAULTGATE_BW_BIN: '/usr/local/bin/bw',
         VAULTGATE_BW_SYNC_INTERVAL: '5m',
         VAULTGATE_ENABLE_WRITE_SCOPE: '1',
+        VAULTGATE_ENABLE_PERMANENT_DELETE: 'true',
         VAULTGATE_OAUTH_CLIENTS: JSON.stringify([
           { client_id: 'inspector', redirect_uris: ['http://localhost:6274/oauth/callback'] },
         ]),
@@ -143,6 +145,7 @@ describe('loadConfig', () => {
       allowedOrigins: ['https://claude.ai', 'https://ide.example'],
       dataDir: '/var/lib/vaultgate',
       enableWriteScope: true,
+      enablePermanentDelete: true,
       writeOrganizations: [],
       oauthClients: [
         {

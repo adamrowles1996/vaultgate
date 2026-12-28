@@ -40,7 +40,9 @@ async function listedTools(app: ReturnType<typeof createActionsApp>['app'], toke
 
 describe('actions tools in tools/list', () => {
   it('MCP-7 ACT-14 lists actions_list_targets and the connector tools only for the scopes the token holds', async () => {
-    const { app, issue } = createActionsApp();
+    const { app, issue } = createActionsApp({
+      config: { VAULTGATE_ENABLE_PERMANENT_DELETE: 'true' },
+    });
     expect(await listToolNames(app, { token: issue(['vault:read']), ...MODERN })).toStrictEqual(
       READ_TOOLS,
     );

@@ -208,6 +208,10 @@ export interface VaultClient {
   updateItem(id: string, patch: ItemPatch): VaultResult<ItemSummary>;
   trashItem(id: string): VaultResult<void>;
   /**
+  MCP-26: deletes an item for good; resolves once it can no longer be read.
+  */
+  deleteItem(id: string): VaultResult<void>;
+  /**
   MCP-20: moves an item of the account's own vault into the collection's organisation.
   */
   moveItem(id: string, collection: Collection): VaultResult<ItemSummary>;

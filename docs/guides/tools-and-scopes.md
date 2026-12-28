@@ -209,7 +209,29 @@ consistent: the tool waits (up to 5 s) until the new revision is visible before 
 ### `trash_item` (`vault:write`)
 
 `item_id` in; `{ "item_id": "…", "trashed": true }` out. A soft delete the operator can undo in
-Bitwarden. **There is no permanent delete tool.**
+Bitwarden. It never deletes
+anything for good.
+
+### `delete_trashed_item` (`vault:write`, off by default)
+
+Permanently deletes one item that is already in the trash. **Nobody can undo it.** The tool exists
+only when the deployment sets this and restarts:
+
+```bash
+VAULTGATE_ENABLE_PERMANENT_DELETE=true
+```
+
+| Input     | Meaning                                                      |
+| --------- | ------------------------------------------------------------ |
+| `item_id` | Required. The item's id.                                     |
+| `name`    | Required. The item's name, exactly as `get_item` returns it. |
+
+Vaultgate syncs the vault first. It then refuses, and deletes nothing, when the item is not in the
+trash (`item_not_in_trash`), when the name differs in any way (`name_mismatch`), or when the item
+belongs to an organisation that is not in `VAULTGATE_WRITE_ORGANIZATIONS` (`policy_denied`).
+Returns `{ "item_id": "…", "deleted": true }` once the item can no longer be read. After
+`vault_unavailable` or `vault_protocol_error` the item may already be gone: check with `get_item`
+before trying again. Every call is in the audit log with the item id.
 
 ### `create_folder` (`vault:write`)
 
@@ -511,3 +533,5 @@ every code has one fixed message and `detail` is the only variable part.
 | `policy_denied`         | The collection's organisation is not in `VAULTGATE_WRITE_ORGANIZATIONS`. |
 | `item_in_organization`  | `move_item_to_collection` was given an item already in an organisation.  |
 | `item_in_trash`         | `move_item_to_collection` was given a trashed item.                      |
+| `item_not_in_trash`     | `delete_trashed_item` was given an item that is not in the trash.        |
+| `name_mismatch`         | `delete_trashed_item` was given a name that is not exactly the item's.   |

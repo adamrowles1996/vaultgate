@@ -75,6 +75,10 @@ export interface ServerDependencies {
   MCP-19, MCP-20: `VAULTGATE_WRITE_ORGANIZATIONS`.
   */
   readonly writeOrganizations: readonly string[];
+  /**
+  MCP-26: `VAULTGATE_ENABLE_PERMANENT_DELETE`.
+  */
+  readonly enablePermanentDelete: boolean;
 }
 
 function toCallToolResult(result: Result<Record<string, unknown>, ToolFailure>): CallToolResult {
@@ -146,7 +150,7 @@ export function createVaultMcpServer(
     { name: 'vaultgate', version: VERSION },
     { capabilities: { tools: {} }, instructions: instructionsFor(dependencies, context) },
   );
-  const allowed = toolsAllowedBy(context.scopes);
+  const allowed = toolsAllowedBy(context.scopes, dependencies.enablePermanentDelete);
   for (const tool of ALL_TOOLS) {
     if (allowed.includes(tool.name)) {
       registerVaultTool(server, tool, dependencies, context);

@@ -134,6 +134,49 @@ describe('trashItem', () => {
   });
 });
 
+describe('deleteItem', () => {
+  const PERMANENT = `/object/item/${FIXTURE_IDS.trashedLogin}?permanent=true`;
+
+  it('MCP-26 deletes for good and waits until the item can no longer be read', async () => {
+    const fake = new FakeBwServe({ revisionLag: 2 });
+    const { client, clock } = clientFor(fake);
+    const pending = client.deleteItem(FIXTURE_IDS.trashedLogin);
+    await clock.advance(200);
+    expect(await pending).toStrictEqual({ ok: true, value: undefined });
+    expect(fake.items.has(FIXTURE_IDS.trashedLogin)).toBe(false);
+    expect(fake.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('MCP-26 never says deleted of an item that is still readable', async () => {
+    const fake = new FakeBwServe({ revisionLag: 1000 });
+    const { client, clock } = clientFor(fake);
+    const pending = client.deleteItem(FIXTURE_IDS.trashedLogin);
+    await clock.advance(6000);
+    expect(unwrapFail(await pending).code).toBe('vault_protocol_error');
+  });
+
+  it('MCP-26 passes a refused delete and an unreadable answer through', async () => {
+    const fake = new FakeBwServe();
+    const { client } = clientFor(fake);
+    expect(unwrapFail(await client.deleteItem('missing')).code).toBe('not_found');
+    fake.override('GET', `/object/item/${FIXTURE_IDS.trashedLogin}`, 'garbage');
+    expect(unwrapFail(await client.deleteItem(FIXTURE_IDS.trashedLogin)).code).toBe(
+      'vault_protocol_error',
+    );
+  });
+
+  it('MCP-26 asks for a permanent delete, and trash_item never does', async () => {
+    const fake = new FakeBwServe();
+    const { client } = clientFor(fake);
+    fake.override('DELETE', PERMANENT, { success: false, message: 'secret-looking text' });
+    const error = unwrapFail(await client.deleteItem(FIXTURE_IDS.trashedLogin));
+    expect(error.code).toBe('invalid_item');
+    expect(error.message).not.toContain('secret-looking text');
+    unwrapOk(await client.trashItem(FIXTURE_IDS.trashedLogin));
+    expect(fake.items.has(FIXTURE_IDS.trashedLogin)).toBe(true);
+  });
+});
+
 describe('createFolder', () => {
   it('creates a folder', async () => {
     const { client } = clientFor(new FakeBwServe());

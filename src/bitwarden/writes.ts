@@ -5,22 +5,16 @@
  */
 import { z } from 'zod';
 
-import { ok, type Result } from '../result.ts';
+import { fail, ok, type Result } from '../result.ts';
+import { VaultError } from '../vault/client.ts';
 
 import { type Clock, sleep } from './clock.ts';
 import { newItemBody, patchedItemBody, summariseItem, withFieldEdits } from './items.ts';
-import { itemPath, movePath } from './requests.ts';
+import { itemPath, movePath, permanentDeletePath } from './requests.ts';
 import { itemSchema, type RawItem } from './types.ts';
 
 import type { BwServeApi } from './api.ts';
-import type {
-  Collection,
-  Folder,
-  ItemPatch,
-  ItemSummary,
-  NewItem,
-  VaultError,
-} from '../vault/client.ts';
+import type { Collection, Folder, ItemPatch, ItemSummary, NewItem } from '../vault/client.ts';
 
 const READ_AFTER_WRITE_BUDGET_MS = 5000;
 const READ_AFTER_WRITE_POLL_MS = 100;
@@ -128,6 +122,37 @@ export async function trashItem(
   }
   const visible = await awaitRevision(context, id, (raw) => raw.deletedDate != null);
   return visible.ok ? ok(undefined) : visible;
+}
+
+/**
+ * MCP-26: a permanent delete, then a wait until the item is gone. Unlike the
+ * other writes, one that is still readable at the end of the budget is an
+ * error: "deleted" must never be said of an item that is still there.
+ */
+export async function deleteItem(
+  context: WriteContext,
+  id: string,
+): Promise<Result<void, VaultError>> {
+  const deleted = await context.api.call({
+    method: 'DELETE',
+    path: permanentDeletePath(id),
+    schema: anyDataSchema,
+    rejectedCode: 'invalid_item',
+  });
+  if (!deleted.ok) {
+    return deleted;
+  }
+  const deadline = context.clock.now() + READ_AFTER_WRITE_BUDGET_MS;
+  for (;;) {
+    const current = await readItem(context.api, id);
+    if (!current.ok) {
+      return current.error.code === 'not_found' ? ok(undefined) : current;
+    }
+    if (context.clock.now() >= deadline) {
+      return fail(new VaultError('vault_protocol_error', 'the item is still readable'));
+    }
+    await sleep(context.clock, READ_AFTER_WRITE_POLL_MS).done;
+  }
 }
 
 /**

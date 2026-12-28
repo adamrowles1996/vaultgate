@@ -35,7 +35,9 @@ describe('POST /mcp protocol surface', () => {
   });
 
   it('MCP-7 lists only the tools the token may call', async () => {
-    const { app, verifier } = createTestApp();
+    const { app, verifier } = createTestApp({
+      config: testConfig({ VAULTGATE_ENABLE_PERMANENT_DELETE: 'true' }),
+    });
     const readOnly = verifier.issue({ scopes: ['vault:read'] });
     expect(await listToolNames(app, { token: readOnly })).toStrictEqual([
       'vault_status',
@@ -48,6 +50,13 @@ describe('POST /mcp protocol surface', () => {
     expect(await listToolNames(app, { token: everything })).toStrictEqual([...TOOL_NAMES]);
     const nothing = verifier.issue({ scopes: [] });
     expect(await listToolNames(app, { token: nothing })).toStrictEqual([]);
+  });
+
+  it('MCP-26 lists no permanent delete unless the operator enabled it', async () => {
+    const { app, verifier } = createTestApp();
+    const names = await listToolNames(app, { token: verifier.issue({ scopes: ALL }) });
+    expect(names).toContain('trash_item');
+    expect(names).not.toContain('delete_trashed_item');
   });
 
   it('OAUTH-16 hides write tools when the operator has not enabled vault:write', async () => {
@@ -63,7 +72,9 @@ describe('POST /mcp protocol surface', () => {
   });
 
   it('MCP-6 every listed tool declares input and output schemas and an LLM-facing description', async () => {
-    const { app, verifier } = createTestApp();
+    const { app, verifier } = createTestApp({
+      config: testConfig({ VAULTGATE_ENABLE_PERMANENT_DELETE: 'true' }),
+    });
     const token = verifier.issue({ scopes: ALL });
     const response = await postJsonRpc(app, request('tools/list'), { token });
     const { tools } = (response.message as { result: { tools: Record<string, unknown>[] } }).result;

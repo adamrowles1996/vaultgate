@@ -209,6 +209,10 @@ export class InMemoryVaultClient implements VaultClient {
     return this.#respond(undefined);
   }
 
+  deleteItem(id: string): VaultResult<void> {
+    return this.#items.delete(id) ? this.#respond(undefined) : this.#notFound(id);
+  }
+
   moveItem(id: string, collection: Collection): VaultResult<ItemSummary> {
     const existing = this.#items.get(id);
     if (existing === undefined) {
