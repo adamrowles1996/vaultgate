@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { ok } from '../../result.ts';
 import { SCOPES } from '../../scopes/registry.ts';
 import { InMemoryVaultClient } from '../../test-support/in-memory-vault-client.ts';
+import { FIXED_NOW } from '../../test-support/in-memory-vault-logic.ts';
 import { callTool } from '../../test-support/mcp-client.ts';
+import { unwrapOk } from '../../test-support/result.ts';
 import { failureCode, runOk } from '../../test-support/run-tool.ts';
 import { createTestApp, testConfig } from '../../test-support/test-app.ts';
 import { VaultError } from '../../vault/client.ts';
@@ -11,7 +14,17 @@ import { toolDeleteTrashedItem } from './delete.ts';
 
 const TRASHED = { item_id: 'item-trashed', name: 'Old Login' };
 const SHARED = { item_id: 'item-login', name: 'Example Login' };
-const WRITABLE = { writeOrganizations: ['org-acme'] };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+The tool settings when `ms` have passed since the fixture's items were last touched.
+*/
+function after(ms: number): { now: () => number } {
+  return { now: () => Date.parse(FIXED_NOW) + ms };
+}
+
+const NEXT_WEEK = after(7 * DAY_MS);
+const WRITABLE = { ...NEXT_WEEK, writeOrganizations: ['org-acme'] };
 
 async function isStored(vault: InMemoryVaultClient, id: string): Promise<boolean> {
   const item = await vault.getItem(id);
@@ -54,10 +67,33 @@ describe('delete_trashed_item', () => {
     },
   );
 
+  it('MCP-26 refuses an item until it has been in the trash for 7 days, to the millisecond', async () => {
+    const vault = new InMemoryVaultClient();
+    await vault.trashItem('item-note');
+    const input = { item_id: 'item-note', name: 'Recovery Codes' };
+    for (const age of [-DAY_MS, 0, 7 * DAY_MS - 1]) {
+      expect(await failureCode(toolDeleteTrashedItem, vault, input, after(age))).toBe(
+        'item_recently_trashed',
+      );
+    }
+    expect(await isStored(vault, 'item-note')).toBe(true);
+    await runOk(toolDeleteTrashedItem, vault, input, after(7 * DAY_MS));
+    expect(await isStored(vault, 'item-note')).toBe(false);
+  });
+
+  it('MCP-26 refuses an item whose date in the trash cannot be read', async () => {
+    const vault = new InMemoryVaultClient();
+    const trashed = unwrapOk(await vault.getItem('item-trashed'));
+    vault.getItem = (): ReturnType<InMemoryVaultClient['getItem']> =>
+      Promise.resolve(ok({ ...trashed, deletedDate: 'some time ago' }));
+    expect(await failureCode(toolDeleteTrashedItem, vault, TRASHED)).toBe('item_recently_trashed');
+    expect(vault.storedSecrets('item-trashed')).toBeDefined();
+  });
+
   it("MCP-26 deletes an organisation's item only when the operator lists the organisation", async () => {
     const { vault, name } = await sharedItemInTrash();
     const input = { ...SHARED, name };
-    expect(await failureCode(toolDeleteTrashedItem, vault, input)).toBe('policy_denied');
+    expect(await failureCode(toolDeleteTrashedItem, vault, input, NEXT_WEEK)).toBe('policy_denied');
     expect(await isStored(vault, SHARED.item_id)).toBe(true);
     await runOk(toolDeleteTrashedItem, vault, input, WRITABLE);
     expect(await isStored(vault, SHARED.item_id)).toBe(false);
@@ -121,5 +157,20 @@ describe('delete_trashed_item', () => {
       ['delete_trashed_item', 'ok', 'item-trashed'],
     ]);
     expect(JSON.stringify(audit.events)).not.toContain(TRASHED.name);
+  });
+
+  it('MCP-27 stops deleting once the sync budget is spent, whoever asks', async () => {
+    const config = testConfig({ VAULTGATE_ENABLE_PERMANENT_DELETE: 'true' });
+    const { app, verifier, vault } = createTestApp({ config });
+    const outcomes: string[] = [];
+    for (let call = 0; call < 6; call += 1) {
+      const token = verifier.issue({ scopes: [...SCOPES] });
+      const input = call < 5 ? { ...TRASHED, name: 'wrong' } : TRASHED;
+      const reply = await callTool(app, 'delete_trashed_item', input, { token });
+      outcomes.push(reply.text);
+    }
+    expect(outcomes.filter((text) => text.includes('name_mismatch'))).toHaveLength(5);
+    expect(outcomes.at(-1)).toContain('rate_limited');
+    expect(await isStored(vault, TRASHED.item_id)).toBe(true);
   });
 });

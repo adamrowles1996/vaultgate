@@ -18,6 +18,7 @@ import type { Collection, Folder, ItemPatch, ItemSummary, NewItem } from '../vau
 
 const READ_AFTER_WRITE_BUDGET_MS = 5000;
 const READ_AFTER_WRITE_POLL_MS = 100;
+const READ_AFTER_SYNC_BUDGET_MS = 2000;
 
 const createdFolderSchema = z.object({ id: z.string(), name: z.string() });
 const anyDataSchema = z.unknown();
@@ -49,8 +50,9 @@ async function awaitRevision(
   { api, clock }: WriteContext,
   id: string,
   isVisible: (item: RawItem) => boolean,
+  budgetMs = READ_AFTER_WRITE_BUDGET_MS,
 ): RawResult {
-  const deadline = clock.now() + READ_AFTER_WRITE_BUDGET_MS;
+  const deadline = clock.now() + budgetMs;
   for (;;) {
     const current = await readItem(api, id);
     if (isSettled(current, isVisible) || clock.now() >= deadline) {
@@ -58,6 +60,19 @@ async function awaitRevision(
     }
     await sleep(clock, READ_AFTER_WRITE_POLL_MS).done;
   }
+}
+
+/**
+ * VAULT-22: an item straight after a sync. `bw serve` answers `/sync` a moment
+ * before it has put the new copy in place, and until then an item that exists
+ * can read as `not_found`, so that answer is believed only once it lasts.
+ */
+export async function readSyncedItem(
+  context: WriteContext,
+  id: string,
+): Promise<Result<ItemSummary, VaultError>> {
+  const item = await awaitRevision(context, id, () => true, READ_AFTER_SYNC_BUDGET_MS);
+  return item.ok ? ok(summariseItem(item.value)) : item;
 }
 
 async function summariseWhenVisible(

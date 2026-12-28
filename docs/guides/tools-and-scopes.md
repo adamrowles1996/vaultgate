@@ -214,7 +214,7 @@ anything for good.
 
 ### `delete_trashed_item` (`vault:write`, off by default)
 
-Permanently deletes one item that is already in the trash. **Nobody can undo it.** The tool exists
+Permanently deletes one item that has been in the trash for at least 7 days. **Nobody can undo it.** The tool exists
 only when the deployment sets this and restarts:
 
 ```bash
@@ -227,7 +227,8 @@ VAULTGATE_ENABLE_PERMANENT_DELETE=true
 | `name`    | Required. The item's name, exactly as `get_item` returns it. |
 
 Vaultgate syncs the vault first. It then refuses, and deletes nothing, when the item is not in the
-trash (`item_not_in_trash`), when the name differs in any way (`name_mismatch`), or when the item
+trash (`item_not_in_trash`), when it has been there for less than 7 days
+(`item_recently_trashed`), when the name differs in any way (`name_mismatch`), or when the item
 belongs to an organisation that is not in `VAULTGATE_WRITE_ORGANIZATIONS` (`policy_denied`).
 Returns `{ "item_id": "…", "deleted": true }` once the item can no longer be read. After
 `vault_unavailable` or `vault_protocol_error` the item may already be gone: check with `get_item`
@@ -512,26 +513,29 @@ every code has one fixed message and `detail` is the only variable part.
 
 ## Limits
 
-| Limit                | Value                                               |
-| -------------------- | --------------------------------------------------- |
-| Tool calls per token | 120 per minute; `429` with `Retry-After` beyond it. |
-| Search results       | 50 per call; `truncated: true` signals more.        |
-| Request body         | 256 KiB; `413` beyond it.                           |
-| Access token         | 1 hour by default (`VAULTGATE_ACCESS_TOKEN_TTL`).   |
+| Limit                  | Value                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| Tool calls per token   | 120 per minute; `429` with `Retry-After` beyond it.                                                       |
+| Writes that sync first | 5, then one every 90 seconds, for all clients together; `rate_limited` beyond it (`delete_trashed_item`). |
+| Search results         | 50 per call; `truncated: true` signals more.                                                              |
+| Request body           | 256 KiB; `413` beyond it.                                                                                 |
+| Access token           | 1 hour by default (`VAULTGATE_ACCESS_TOKEN_TTL`).                                                         |
 
 ## Error codes
 
-| Code                    | Meaning                                                                  |
-| ----------------------- | ------------------------------------------------------------------------ |
-| `vault_unavailable`     | `bw serve` is not running or not unlocked. Check `/readyz` and the log.  |
-| `not_found`             | No such item, folder or secret field.                                    |
-| `ambiguous`             | A name matched more than one object.                                     |
-| `invalid_item`          | The vault rejected a write (validation).                                 |
-| `vault_protocol_error`  | `bw serve` answered with an unexpected shape; the call failed closed.    |
-| `invalid_field`         | `get_secret` was given a field name it does not know.                    |
-| `conflicting_arguments` | `password` and `generate_password` were both given.                      |
-| `policy_denied`         | The collection's organisation is not in `VAULTGATE_WRITE_ORGANIZATIONS`. |
-| `item_in_organization`  | `move_item_to_collection` was given an item already in an organisation.  |
-| `item_in_trash`         | `move_item_to_collection` was given a trashed item.                      |
-| `item_not_in_trash`     | `delete_trashed_item` was given an item that is not in the trash.        |
-| `name_mismatch`         | `delete_trashed_item` was given a name that is not exactly the item's.   |
+| Code                    | Meaning                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `vault_unavailable`     | `bw serve` is not running or not unlocked. Check `/readyz` and the log.                  |
+| `rate_limited`          | Too many writes that sync the vault first. Nothing was changed; try again in 90 seconds. |
+| `not_found`             | No such item, folder or secret field.                                                    |
+| `ambiguous`             | A name matched more than one object.                                                     |
+| `invalid_item`          | The vault rejected a write (validation).                                                 |
+| `vault_protocol_error`  | `bw serve` answered with an unexpected shape; the call failed closed.                    |
+| `invalid_field`         | `get_secret` was given a field name it does not know.                                    |
+| `conflicting_arguments` | `password` and `generate_password` were both given.                                      |
+| `policy_denied`         | The collection's organisation is not in `VAULTGATE_WRITE_ORGANIZATIONS`.                 |
+| `item_in_organization`  | `move_item_to_collection` was given an item already in an organisation.                  |
+| `item_in_trash`         | `move_item_to_collection` was given a trashed item.                                      |
+| `item_not_in_trash`     | `delete_trashed_item` was given an item that is not in the trash.                        |
+| `item_recently_trashed` | `delete_trashed_item` was given an item trashed less than 7 days ago.                    |
+| `name_mismatch`         | `delete_trashed_item` was given a name that is not exactly the item's.                   |

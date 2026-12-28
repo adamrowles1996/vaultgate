@@ -4,6 +4,7 @@
  * registration and wraps it with scope filtering and auditing.
  */
 
+import type { RateLimiter } from '../../net/rate-limit.ts';
 import type { Result } from '../../result.ts';
 import type { VaultClient, VaultError } from '../../vault/client.ts';
 import type { ToolName } from '../scopes.ts';
@@ -50,13 +51,21 @@ Every tool result is an object, which is what the SDK's `structuredContent` requ
 export type OutputSchema = z.ZodType<Record<string, unknown>>;
 
 /**
-What the operator's configuration tells a tool, beyond the vault itself.
+What a tool is told beyond the vault itself: the operator's configuration and the time.
 */
 export interface ToolSettings {
   /**
   MCP-19, MCP-20: organisation ids `VAULTGATE_WRITE_ORGANIZATIONS` lets items be written into.
   */
   readonly writeOrganizations: readonly string[];
+  /**
+  MCP-27: what a tool that syncs the vault first draws on.
+  */
+  readonly syncBudget: RateLimiter;
+  /**
+  The time in milliseconds, for a rule about how old something is (MCP-26).
+  */
+  readonly now: () => number;
 }
 
 export type ToolRun<Input extends z.ZodType, Output extends OutputSchema> = (

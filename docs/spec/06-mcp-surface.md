@@ -38,7 +38,7 @@ human-readable `content` text. Names are stable API.
 | `update_item`             | `vault:write`    | Partial update of name, username, URIs, notes, folder, favourite and custom fields (MCP-17); `password` only via `generate_password: true` or explicit value with `vault:reveal` also held.                                     |
 | `move_item_to_collection` | `vault:write`    | Move an item from the account's own vault into an organisation collection (MCP-20).                                                                                                                                             |
 | `trash_item`              | `vault:write`    | Soft delete (moves to trash).                                                                                                                                                                                                   |
-| `delete_trashed_item`     | `vault:write`    | Permanently delete one item already in the trash, named by id and exact name. Exists only when `VAULTGATE_ENABLE_PERMANENT_DELETE` is on (MCP-26).                                                                              |
+| `delete_trashed_item`     | `vault:write`    | Permanently delete one item in the trash for at least 7 days, named by id and exact name. Exists only when `VAULTGATE_ENABLE_PERMANENT_DELETE` is on (MCP-26).                                                                  |
 | `create_folder`           | `vault:write`    | Create a folder.                                                                                                                                                                                                                |
 
 The actions tools (`actions_list_targets` and the connector tools) live in section 13 (13.6) and
@@ -94,10 +94,17 @@ join this surface only on a deployment that enables the layer, for tokens with a
   so an item restored elsewhere is seen as restored, then refuses, changing nothing: an id that is
   not exactly the item's (`not_found`), an organisation's item whose organisation is not in
   `VAULTGATE_WRITE_ORGANIZATIONS` (`policy_denied`), an item that is not in the trash
-  (`item_not_in_trash`) and a name that differs in any character (`name_mismatch`). If the sync
-  fails nothing is deleted. It answers `deleted: true` only once the item can no longer be read;
+  (`item_not_in_trash`), an item that has been there for less than 7 days, or whose date cannot be
+  read (`item_recently_trashed`), and a name that differs in any character (`name_mismatch`). The 7
+  days give a person time to notice and restore an item an agent was tricked into trashing. If the
+  sync fails nothing is deleted. It answers `deleted: true` only once the item can no longer be read;
   if it still can after five seconds the call is a `vault_protocol_error`. Every call, refused or
   not, is audited with the item id (MCP-13).
+- **MCP-27** A tool that syncs the vault before it writes (`delete_trashed_item`) draws on one budget shared by
+  every client: five such calls, then one more every 90 seconds. Past it the call is refused with
+  `rate_limited`, before the sync, and changes nothing. `bw` signs in again for every sync that
+  finds a change, and a server limits sign-ins (Vaultwarden: ten, then one a minute). Past that
+  limit `bw serve` exits, and the vault is unavailable to everyone until it is back.
 - **MCP-21** `search_items` pages through every item a search matches. Results are ordered by
   item id, compared code unit by code unit; `limit` sets the page size (default 50, at most
   100). When more items match, the result has `truncated: true` and a `next_cursor`; calling

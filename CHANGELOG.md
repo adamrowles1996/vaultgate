@@ -8,10 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- `delete_trashed_item` permanently deletes one item that is already in the trash and that the
-  caller names by both id and exact name (MCP-26). It exists only when the operator sets
+- `delete_trashed_item` permanently deletes one item that has been in the trash for at least 7 days
+  and that the caller names by both id and exact name (MCP-26). It exists only when the operator sets
   `VAULTGATE_ENABLE_PERMANENT_DELETE`, which is off by default. It syncs first, so an item restored
-  elsewhere is not deleted, and every call is audited.
+  elsewhere is not deleted, and every call is audited. Those syncs have
+  a budget: five calls, then one every 90 seconds (MCP-27).
 
 ### Fixed
 

@@ -199,6 +199,10 @@ export interface VaultClient {
   sync(): VaultResult<void>;
   searchItems(query: SearchQuery): VaultResult<readonly ItemSummary[]>;
   getItem(id: string): VaultResult<ItemSummary>;
+  /**
+  VAULT-22: one item as the server has it now: a sync, then the read. No answer when the sync fails.
+  */
+  currentItem(id: string): VaultResult<ItemSummary>;
   getSecret(id: string, field: SecretField): VaultResult<SecretValue>;
   listFolders(): VaultResult<readonly Folder[]>;
   listCollections(): VaultResult<readonly Collection[]>;
