@@ -15,6 +15,15 @@ All notable changes to this project are documented here. The format follows
   random-looking path segment after one that names it, such as `/reset/<secret>`; a secret written
   with percent codes; and a login after two slashes that follow other text.
 
+## [0.1.0-rc.46] - 2026-12-29
+
+### Added
+
+- `VAULTGATE_BW_KEEP_LOADED_ITEM` keeps the vault data of `bw serve` loaded between reads
+  (VAULT-22). The Bitwarden CLI drops it about a second after its last use, which makes the next
+  read of a large vault take seconds. Set it to the id of an item that is not a login. Off by
+  default.
+
 ### Fixed
 
 - The credential relay answers a lookup by name only with an item of that name (RELAY-6). The
@@ -842,7 +851,8 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.45...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.46...HEAD
+[0.1.0-rc.46]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.45...v0.1.0-rc.46
 [0.1.0-rc.45]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.44...v0.1.0-rc.45
 [0.1.0-rc.44]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.43...v0.1.0-rc.44
 [0.1.0-rc.43]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.42...v0.1.0-rc.43

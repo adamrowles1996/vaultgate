@@ -25,6 +25,10 @@ interface BitwardenConfig {
   */
   readonly clientId: string | undefined;
   readonly syncIntervalMs: number;
+  /**
+  VAULT-22: an item that is not a login, asked for to keep the vault loaded; `undefined` means off.
+  */
+  readonly keepLoadedItem: string | undefined;
 }
 
 /**
@@ -111,6 +115,7 @@ function toConfig(data: ParsedEnvironment): Config {
       bin: data.VAULTGATE_BW_BIN,
       clientId: data.VAULTGATE_BW_CLIENT_ID,
       syncIntervalMs: data.VAULTGATE_BW_SYNC_INTERVAL,
+      keepLoadedItem: data.VAULTGATE_BW_KEEP_LOADED_ITEM,
     },
     actions: {
       enabled: data.VAULTGATE_ENABLE_ACTIONS,

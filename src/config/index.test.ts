@@ -65,7 +65,13 @@ describe('loadConfig', () => {
       auditRetentionDays: 365,
       sqliteNetworkFs: false,
       logLevel: 'info',
-      bitwarden: { server: undefined, bin: 'bw', clientId: 'user.abc', syncIntervalMs: 900_000 },
+      bitwarden: {
+        server: undefined,
+        bin: 'bw',
+        clientId: 'user.abc',
+        syncIntervalMs: 900_000,
+        keepLoadedItem: undefined,
+      },
       actions: {
         enabled: false,
         connectors: {
@@ -118,6 +124,7 @@ describe('loadConfig', () => {
         VAULTGATE_BW_SERVER: 'https://vaultwarden.example',
         VAULTGATE_BW_BIN: '/usr/local/bin/bw',
         VAULTGATE_BW_SYNC_INTERVAL: '5m',
+        VAULTGATE_BW_KEEP_LOADED_ITEM: '11111111-2222-4333-8444-555555555555',
         VAULTGATE_ENABLE_WRITE_SCOPE: '1',
         VAULTGATE_OAUTH_CLIENTS: JSON.stringify([
           { client_id: 'inspector', redirect_uris: ['http://localhost:6274/oauth/callback'] },
@@ -162,6 +169,7 @@ describe('loadConfig', () => {
         bin: '/usr/local/bin/bw',
         clientId: 'user.abc',
         syncIntervalMs: 300_000,
+        keepLoadedItem: '11111111-2222-4333-8444-555555555555',
       },
       actions: {
         enabled: false,
@@ -237,6 +245,7 @@ describe('loadConfig', () => {
         VAULTGATE_BW_CLIENT_ID: 'user.abc',
         VAULTGATE_BW_CLIENT_SECRET: 'client-secret',
         VAULTGATE_BW_SYNC_INTERVAL: '10s',
+        VAULTGATE_BW_KEEP_LOADED_ITEM: 'a note',
         VAULTGATE_BOOTSTRAP_TOKEN: 'short',
         VAULTGATE_LOG_LEVEL: 'loud',
       }),
@@ -249,6 +258,7 @@ describe('loadConfig', () => {
       'VAULTGATE_PORT',
       'VAULTGATE_SECRET_KEY',
       'VAULTGATE_BW_SYNC_INTERVAL',
+      'VAULTGATE_BW_KEEP_LOADED_ITEM',
       'VAULTGATE_BOOTSTRAP_TOKEN',
       'VAULTGATE_LOG_LEVEL',
     ]);
