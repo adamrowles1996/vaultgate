@@ -14,6 +14,7 @@ import { resolveCredentials } from './credential-source.ts';
 import { Credentials, type CredentialValues } from './credentials.ts';
 import { DEFAULT_SERVER_URL } from './requests.ts';
 import { STATUS_MAX_AGE_MS } from './status-memo.ts';
+import { BackgroundWork } from './supervisor-background.ts';
 import { RestartLoop } from './supervisor-loop.ts';
 import { type Generation, GenerationFactory, GenerationStarter } from './supervisor-start.ts';
 import {
@@ -21,25 +22,17 @@ import {
   recordLock,
   type RemoveDirectory,
   resolveDependencies,
+  type VaultSource,
   type VaultSupervisorDependencies,
 } from './supervisor-support.ts';
-import { type SyncState, VaultSyncRunner } from './supervisor-sync.ts';
 import { messageDataSchema } from './types.ts';
 import { BwServeVaultClient } from './vault-client.ts';
 
 import type { ServeHandle } from './serve-process.ts';
+import type { SyncState } from './supervisor-sync.ts';
 import type { Config } from '../config/index.ts';
 import type { Logger } from '../logger.ts';
 import type { VaultClient } from '../vault/client.ts';
-import type { VaultCredentialOrigin } from '../vault/connection.ts';
-
-/**
-Where the running credentials came from and which server they name (VAULT-18).
-*/
-interface VaultSource {
-  readonly origin: VaultCredentialOrigin;
-  readonly serverUrl: string;
-}
 
 export interface VaultSupervisor {
   readonly client: VaultClient;
@@ -69,7 +62,7 @@ class Supervisor implements VaultSupervisor {
   readonly #clock: Clock;
   readonly #removeDirectory: RemoveDirectory;
   readonly #api: BwServeApi;
-  readonly #syncRunner: VaultSyncRunner;
+  readonly #background: BackgroundWork;
   readonly #generations: GenerationFactory;
   readonly #starter: GenerationStarter;
   readonly #restartLoop: RestartLoop;
@@ -102,11 +95,12 @@ class Supervisor implements VaultSupervisor {
       readyPeriod: () => (this.#isReady ? this.#readyPeriod : undefined),
       statusMaxAgeMs: STATUS_MAX_AGE_MS,
     });
-    this.#syncRunner = new VaultSyncRunner({
+    this.#background = new BackgroundWork({
+      api: this.#api,
       client: this.client,
       clock: this.#clock,
       logger,
-      intervalMs: config.bitwarden.syncIntervalMs,
+      config: config.bitwarden,
       isChildAlive: () => this.#serve !== undefined && !this.#isHalted,
     });
     this.#starter = new GenerationStarter({
@@ -114,7 +108,7 @@ class Supervisor implements VaultSupervisor {
       clock: this.#clock,
       logger,
       allocatePort: resolved.allocatePort,
-      initialSync: () => this.#syncRunner.initial(),
+      initialSync: () => this.#background.sync.initial(),
       isHalted: () => this.#isHalted,
       pause: (delayMs) => this.#pause(delayMs),
       attach: (serve) => {
@@ -132,7 +126,7 @@ class Supervisor implements VaultSupervisor {
       onReady: () => {
         this.#readyPeriod += 1;
         this.#isReady = true;
-        this.#syncRunner.start();
+        this.#background.start();
       },
       onExit: () => {
         this.#becomeUnready();
@@ -161,7 +155,7 @@ class Supervisor implements VaultSupervisor {
 
   #becomeUnready(): void {
     this.#isReady = false;
-    this.#syncRunner.stop();
+    this.#background.stop();
   }
 
   /**
@@ -255,12 +249,12 @@ class Supervisor implements VaultSupervisor {
   }
 
   syncState(): SyncState {
-    return this.#syncRunner.state();
+    return this.#background.sync.state();
   }
 
   syncNow(): Promise<Result<void, VaultError>> {
     return this.#isReady
-      ? this.#syncRunner.syncNow()
+      ? this.#background.sync.syncNow()
       : Promise.resolve(fail(new VaultError('vault_unavailable', 'the vault is not ready')));
   }
 

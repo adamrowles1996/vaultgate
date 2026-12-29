@@ -43,7 +43,7 @@ export function movePath(id: string, organizationId: string): string {
   return `/move/${encodeURIComponent(id)}/${encodeURIComponent(organizationId)}`;
 }
 
-export function fieldPath(field: 'password' | 'notes' | 'totp', id: string): string {
+export function fieldPath(field: 'password' | 'notes' | 'totp' | 'username', id: string): string {
   return `/object/${field}/${encodeURIComponent(id)}`;
 }
 
