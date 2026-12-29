@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.46] - 2026-12-29
+
 ### Added
 
 - `VAULTGATE_BW_KEEP_LOADED_ITEM` keeps the vault data of `bw serve` loaded between reads
@@ -840,7 +842,8 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.45...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.46...HEAD
+[0.1.0-rc.46]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.45...v0.1.0-rc.46
 [0.1.0-rc.45]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.44...v0.1.0-rc.45
 [0.1.0-rc.44]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.43...v0.1.0-rc.44
 [0.1.0-rc.43]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.42...v0.1.0-rc.43
