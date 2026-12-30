@@ -52,7 +52,8 @@
 - **ACT-59** Limits are the in-memory token buckets of OPS-6 (single replica, 10 000 keys), sit
   inside the per-token limit of MCP-5, and are applied before the credential is fetched. A
   rate-limited call is audited with outcome
-  `denied:rate_limited`.
+  `denied:rate_limited`. At the policy timeout the caller gets `timeout` at once and the connector
+  cancels the work behind it; what an `ssh` call had started on the server is ended (ACT-134).
 
 ## 13.12 Audit
 
@@ -191,7 +192,7 @@ src/actions/
     http/              the runtime (M9): schemas (14.2), header names, the tool (ACT-20, 21), authorize (pure), request, response, the destination's trust (ACT-121 to 123), run, index
     graph/             the 14.3 and 14.3a adapters: the graph and oauth2 documents, the exchange plan, token exchange and response rule, cache, write-back
     sql/               tokeniser and classifier; mssql/ and postgres/ drivers
-    ssh/               the runtime (M12): schemas (14.5), the host-key parser and matcher, the tool, authorize (pure), the ssh2 driver shape, client, channel, run
+    ssh/               the runtime (M12): schemas (14.5), the host-key parser and matcher, the tool, authorize (pure), the ssh2 driver shape, client, exec and channel, the sweep (ACT-134), run
     winrm/             the runtime (M13): schemas (14.6), the tool, authorize (pure), the SOAP envelopes, the strict response reader, client (shell lifecycle), run, index
     browser/           CDP client, login sequence, origin interception, snapshot and masking (planned)
     code/              the runtime (M16): schemas (14.8), the GitHub fetch, the sidecar client, snapshots and builds, the three tools

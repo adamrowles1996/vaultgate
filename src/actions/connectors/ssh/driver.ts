@@ -45,7 +45,6 @@ export interface SshDriverChannel {
   Writes the standard input and closes it; an empty string closes it with nothing written (ACT-27).
   */
   end(data: string): unknown;
-  signal(name: string): unknown;
 }
 
 /**

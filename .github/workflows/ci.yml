@@ -99,6 +99,8 @@ jobs:
         run: npm run test:install-sh
       - name: Check an out-of-memory build leaves the code sidecar's unit running
         run: sudo scripts/test-code-oom-policy.sh
+      - name: Check a timed-out ssh_run leaves nothing running on a real OpenSSH server
+        run: sudo env "PATH=$PATH" scripts/test-ssh-limit.sh
 
   docker-build:
     name: Container image builds (no push)

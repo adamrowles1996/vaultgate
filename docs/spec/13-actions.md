@@ -382,9 +382,9 @@ operations, engine?, unrestricted? }` where `operations` is the subset of `read`
   `exit_code` (integer, or `null` when the channel closed without one), `stdout`, `stderr`,
   `truncated`, `duration_ms`. `stdout` and `stderr` are captured separately and each is capped at
   `max_output_bytes`.
-- **ACT-28** `ssh_run` opens one exec channel per call, requests no PTY, no agent forwarding, no
-  X11, no environment variables and no port forwarding, and closes the connection when the call
-  ends. `winrm_run` creates one WS-Management shell per call (`cmd` or `powershell` per the
+- **ACT-28** `ssh_run` opens one exec channel per call, and a second only at the limit (ACT-134);
+  it requests no PTY, no agent forwarding, no X11, no environment variables and no port
+  forwarding, and closes the connection when the call ends. `winrm_run` creates one WS-Management shell per call (`cmd` or `powershell` per the
   target's `shell`; for `powershell` the command is sent as an encoded command, and
   `WINRS_SKIP_CMD_SHELL` is set so no `cmd.exe` re-parses it), writes `stdin` as one `Send` and
   closes it, collects output, signals termination on timeout and deletes the shell.

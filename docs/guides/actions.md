@@ -1,5 +1,7 @@
 # Actions: let an agent use a credential it never sees
 
+<!-- cspell:ignore nohup -->
+
 The actions layer (specification [13 Actions](../spec/13-actions.md),
 [13a Actions in operation](../spec/13a-actions-operations.md) and
 [14 Action connectors](../spec/14-actions-connectors.md), decided in
@@ -639,10 +641,24 @@ Out: `exit_code` (`null` when the command was signalled rather than exiting), `s
 `stderr` captured separately and each cut at the target's **maximum output**, `truncated` and
 `duration_ms`. A non-zero exit code is a result, not an error. Errors are reserved for the
 connection: `host_key_mismatch`, `authentication_failed`, `connection_failed`, `timeout` (the
-policy timeout, which also sends `KILL` to the remote command) and `upstream_error` for a
+policy timeout, which also ends everything the command had started) and `upstream_error` for a
 channel the server refused or broke. Every injected value, in every encoding, is replaced by
 `[redacted:<field>]` before anything leaves the engine — including the audit trail, so a command
 that echoes the private key is stored redacted.
+
+**At the timeout**, vaultgate runs a short fixed script of its own over the same connection. It
+kills every process the call started, `sudo` commands and detached children included, so nothing
+is left using the server. It kills rather than asks, so give a target that runs package upgrades
+or other work that must not be cut short a timeout that covers it, or start that work with
+`nohup … &` in a call that finishes: a job a finished call left running is never touched. If
+something could not be ended, the log has a warning,
+`a timed-out ssh command may have left a process running`, with the process ids. Two kinds of
+account need care:
+
+- one with a forced command (`command=` in `authorized_keys`, or `ForceCommand`) runs that command
+  a second time at the timeout, because the server runs it whatever vaultgate asks for;
+- on a server without systemd, a login whose `sudo` rule allows only certain commands cannot end a
+  root process it started.
 
 ## Creating a `winrm` target
 

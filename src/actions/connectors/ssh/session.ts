@@ -5,6 +5,7 @@
  * `src/test-support/fake-ssh-client.ts` implements it for the contract
  * tests, so no test needs a server.
  */
+import type { Logger } from '../../../logger.ts';
 
 /**
  * The credential as the connection uses it, read out of the injected buffers
@@ -36,9 +37,13 @@ export interface SshConnection {
   readonly auth: SshAuth;
   readonly connectTimeoutMs: number;
   /**
-  ACT-59: aborted when the policy timeout elapses; the session kills the channel and closes.
+  ACT-59: aborted when the policy timeout elapses; the session ends what the call started (ACT-134).
   */
   readonly signal: AbortSignal;
+  /**
+  ACT-134: told when a timed-out call may have left a process running; the operator reads it, the agent never does.
+  */
+  readonly logger: Logger;
 }
 
 export interface SshCommand {

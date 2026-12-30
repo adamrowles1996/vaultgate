@@ -11,6 +11,7 @@ import {
   sshPolicySchema,
   type SshPolicy,
 } from './schemas.ts';
+import { SWEEP_COMMAND } from './sweep-script.ts';
 
 import type { SshRequest } from './authorize.ts';
 
@@ -51,6 +52,13 @@ describe('the ssh policy decision', () => {
 
   it('ACT-34 ACT-39 refuses a command no pattern matches with the reason command', () => {
     expect(ALLOWED(request(), { command: 'rm -rf /', stdin: undefined })).toStrictEqual({
+      allowed: false,
+      reason: 'command',
+    });
+  });
+
+  it('ACT-134 ACT-39 refuses the command of the sweep like any other the allowlist does not hold', () => {
+    expect(ALLOWED(request(), { command: SWEEP_COMMAND, stdin: 'id' })).toStrictEqual({
       allowed: false,
       reason: 'command',
     });

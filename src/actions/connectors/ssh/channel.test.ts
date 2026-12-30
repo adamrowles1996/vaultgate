@@ -8,16 +8,8 @@ import type { SshCommand } from './session.ts';
 
 const REQUEST: SshCommand = { command: 'uptime', stdin: undefined, captureBytes: 16 };
 
-function collect(
-  channel: FakeSsh2Channel,
-  overrides: Partial<SshCommand> = {},
-  signal?: AbortSignal,
-) {
-  return collectChannel(
-    channel,
-    { ...REQUEST, ...overrides },
-    signal ?? new AbortController().signal,
-  );
+function collect(channel: FakeSsh2Channel, overrides: Partial<SshCommand> = {}) {
+  return collectChannel(channel, { ...REQUEST, ...overrides });
 }
 
 describe('collecting one exec channel', () => {
@@ -94,45 +86,13 @@ describe('collecting one exec channel', () => {
     expect(await result).toMatchObject({ stderr: Buffer.from('ab'), truncated: true });
   });
 
-  it('ACT-59 kills the remote command and answers timeout when the call runs out of time', async () => {
+  it('ACT-74 reports a channel error as upstream_error', async () => {
     const channel = new FakeSsh2Channel();
-    const controller = new AbortController();
-    const result = collect(channel, {}, controller.signal);
-    controller.abort();
-    await expect(result).rejects.toMatchObject({ code: 'timeout' });
-    expect(channel.signals).toStrictEqual(['KILL']);
-  });
-
-  it('ACT-59 answers timeout without waiting when the call was already out of time', async () => {
-    const channel = new FakeSsh2Channel();
-    const controller = new AbortController();
-    controller.abort();
-    await expect(collect(channel, {}, controller.signal)).rejects.toMatchObject({
-      code: 'timeout',
-    });
-    expect(channel.signals).toStrictEqual(['KILL']);
-    expect(channel.written).toStrictEqual([]);
-  });
-
-  it('ACT-59 still answers timeout when the channel has already gone and cannot be signalled', async () => {
-    const channel = new FakeSsh2Channel();
-    channel.isBroken = true;
-    const controller = new AbortController();
-    const result = collect(channel, {}, controller.signal);
-    controller.abort();
-    await expect(result).rejects.toMatchObject({ code: 'timeout' });
-  });
-
-  it('ACT-74 reports a channel error as upstream_error and stops listening for the timeout', async () => {
-    const channel = new FakeSsh2Channel();
-    const controller = new AbortController();
-    const result = collect(channel, {}, controller.signal);
+    const result = collect(channel);
     channel.fail(new Error('broken pipe'));
     await expect(result).rejects.toMatchObject({
       code: 'upstream_error',
       detail: { message: 'broken pipe' },
     });
-    controller.abort();
-    expect(channel.signals).toStrictEqual([]);
   });
 });
