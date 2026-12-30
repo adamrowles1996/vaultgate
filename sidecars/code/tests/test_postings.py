@@ -1,4 +1,5 @@
 """The sparse index the sidecar builds is `semble`'s own, built in less memory (ACT-107)."""
+# cspell:ignore usefixtures
 
 from __future__ import annotations
 

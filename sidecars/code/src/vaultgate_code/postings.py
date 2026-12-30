@@ -9,6 +9,7 @@ bit for bit; `tests/test_postings.py` compares the two over real source code.
 
 `vaultgate_code.engine` puts `set_doc_order` in place of `semble`'s own.
 """
+# cspell:ignore fromiter indptr tocsc
 
 from __future__ import annotations
 
