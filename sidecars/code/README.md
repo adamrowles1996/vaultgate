@@ -32,6 +32,11 @@ like the dense model, and installed in a sibling directory named `<model-directo
 Both models are loaded from their verified local files; the sparse loader cannot select a
 Hub model or a caller's environment override. Existing variants built by Semble 0.6.1 are
 invalidated by their recorded engine/cache versions and rebuilt from the retained snapshots.
+
+`src/vaultgate_code/postings.py` replaces the one step of a Semble 0.9.2 build that sorted the
+whole index at once, for the same index in about a third less memory. `tests/test_postings.py`
+compares the two over real source code, and fails when a Semble upgrade changes the code that was
+replaced: read that code again, and drop the replacement once Semble no longer needs it.
 Search ranking may change; parity tests compare against an independent Semble 0.9.2 process
 with the same dense and sparse model files.
 Parity compares every result field and score exactly. Semble's hash-set iteration can reorder

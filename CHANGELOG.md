@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Building a code index needs about a third less memory at its peak, so a large repository's build
+  fits under the sidecar's limit beside a search far more often. The index is unchanged: nothing is
+  rebuilt after an upgrade.
+
 ## [0.1.0-rc.46] - 2026-12-29
 
 ### Added

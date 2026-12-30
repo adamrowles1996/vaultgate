@@ -5,9 +5,10 @@ it reloads the model from the path an index was saved with, and it chunks by lin
 whenever a bundled tree-sitter grammar fails to load. Its module globals are therefore
 replaced, here and nowhere else: its cache lookup and incremental reuse find nothing, its
 statistics writer does nothing, every model load returns the one model this process verified at
-start-up, sparse loads use the verified sibling model, and its parser lookup raises when a
-bundled grammar cannot be loaded (a language with no bundled grammar is still chunked by lines,
-as `semble` does). `semble`'s MCP server module
+start-up, sparse loads use the verified sibling model, a fresh sparse index is put in order by
+`vaultgate_code.postings`, which needs less memory, and its parser lookup raises when a bundled
+grammar cannot be loaded (a language with no bundled grammar is still chunked by lines, as
+`semble` does). `semble`'s MCP server module
 and `SembleIndex.from_git` are never used. The package's `__init__` has already fixed the
 environment `semble` reads when it is imported; `vaultgate_code.grammars` points
 `semble-grammars` at the verified grammars directory.
@@ -33,7 +34,7 @@ from semble import ContentType, SearchResult, SembleIndex
 from semble.index.types import CACHE_FORMAT_VERSION
 from semble.utils import format_results
 
-from vaultgate_code import fetch_model, grammars
+from vaultgate_code import fetch_model, grammars, postings
 
 if TYPE_CHECKING:
     from tree_sitter import Parser
@@ -146,6 +147,7 @@ semble_index.load_previous_for_incremental = no_cached_index  # type: ignore[att
 semble_index.save_search_stats = no_statistics  # type: ignore[attr-defined]
 semble_index.resolve_sparse_model_name = sparse_model_identity  # type: ignore[attr-defined]
 semble_sparse.load_sparse_model = pinned_sparse_model
+semble_sparse.SparseIndex.set_doc_order = postings.set_doc_order  # type: ignore[method-assign]
 semble_chunking._cached_get_parser = strict_parser  # noqa: SLF001
 
 
