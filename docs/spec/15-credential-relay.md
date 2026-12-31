@@ -112,7 +112,9 @@ the threat model (T51 to T58) states what they do not cover.
 - **RELAY-18** The `/metadata` routes MUST answer as the item and list routes do (RELAY-4,
   RELAY-6, RELAY-7), from the item's summary alone and without reading any secret: `notes`,
   `login.password` and every hidden field's `value` MUST be `null` whether or not the item holds
-  one. They serve a client that compares views of the vault, such as a drift monitor, without
+  one. A text field that MCP-18 treats as secret MUST have a `null` `value` too, and `login.uris`
+  MUST carry each address as MCP-23 shows it: whole, as its safe part, or not at all. The item, list
+  and scalar routes of RELAY-5 still answer them whole. The `/metadata` routes serve a client that compares views of the vault, such as a drift monitor, without
   handing it the secrets it does not need.
 - **RELAY-13** `POST /sync` MUST ask for the operator's own sync (VAULT-19), which joins a sync
   already running, and MUST answer only once that sync has finished: `Syncing complete.` when it

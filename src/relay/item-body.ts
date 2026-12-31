@@ -8,6 +8,8 @@
  * null and the current code is answered on its own route.
  */
 import { fail, ok, type Result } from '../result.ts';
+import { shownAddresses } from '../vault/addresses.ts';
+import { isRedactedField } from '../vault/secret-fields.ts';
 
 import type {
   ItemSummary,
@@ -135,15 +137,18 @@ export async function revealItem(vault: VaultClient, item: ItemSummary): VaultRe
  * RELAY-18: the item as RELAY-7 shapes it, built from the summary alone. It
  * takes no vault, so it cannot read a secret: `notes`, `login.password` and
  * every hidden field's `value` are `null` whether or not the item holds one.
+ * People also paste secrets into what the summary does carry, so a text field
+ * and an address are withheld by the rules of the metadata tools (MCP-18, MCP-23).
  */
 export function itemMetadata(item: ItemSummary): ItemBody {
   const fields = item.customFields.map((field) => ({
     name: field.name,
-    value: field.kind === 'hidden' ? null : field.value,
+    value: field.kind === 'hidden' || isRedactedField(field) ? null : field.value,
     type: FIELD_TYPE[field.kind],
     linkedId: null,
   }));
-  return itemBody(item, { password: null, notes: null, fields });
+  const login = item.login && { ...item.login, uris: shownAddresses(item.login.uris).shown };
+  return itemBody({ ...item, login }, { password: null, notes: null, fields });
 }
 
 /**
