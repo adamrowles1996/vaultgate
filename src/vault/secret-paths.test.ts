@@ -24,9 +24,33 @@ describe('a secret in the path of an address', () => {
     `app.example.com/verify/${HEX}`,
     `see https://app.example.com/magic/${HEX}, valid for a day`,
     `https://app.example.com/reset/token/${HEX}`,
+    `https://app.example.com//reset/${HEX}`,
+    `https://app.example.com/reset//${HEX}`,
+    `https://app.example.com/2fa-reset/${HEX}`,
+    `https://app.example.com/_reset/${HEX}`,
   ])('MCP-18 treats %j as secret-looking', (value) => {
     expect(isSecretLookingValue(value)).toBe(true);
     expect(safeAddress(value)).toBeUndefined();
+  });
+
+  it.each([
+    'reset',
+    'invite',
+    'invitation',
+    'activate',
+    'activation',
+    'verify',
+    'verification',
+    'confirm',
+    'confirmation',
+    'magic',
+    'otp',
+    'hook',
+    'hooks',
+    'webhook',
+    'webhooks',
+  ])('MCP-18 takes %j as the name of a secret segment', (label) => {
+    expect(isSecretLookingValue(`https://app.example.com/${label}/${HEX}`)).toBe(true);
   });
 
   it.each([
@@ -38,6 +62,8 @@ describe('a secret in the path of an address', () => {
     `https://app.example.com/items/${UUID}`,
     `https://auth.example.com/${UUID}`,
     `https://token.example.com/tenants/${UUID}`,
+    `https://token.example.com/${UUID}`,
+    `//token.example.com/${UUID}`,
     'f/ops/token/refresh_tokens_v2',
     '/reset/',
   ])('MCP-18 leaves %j readable', (value) => {
@@ -49,6 +75,11 @@ describe('a secret behind percent codes', () => {
   it.each([
     'https://app.example.com/?q=password%3Dmade-up-14',
     'https://app.example.com/?q=password%253Dmade-up-14',
+    'https://app.example.com/?q=password%25253Dmade-up-14',
+    'https://app.example.com/?q=%0Akey%3Dmade-up-14',
+    `https://app.example.com/?q=%0Aghp_${'aB3'.repeat(12)}`,
+    `https://app.example.com/?q=%E2%80%9Cghp_${'aB3'.repeat(12)}`,
+    'https://svc:made%0Aup-14@db.example.com',
     'https://app.example.com/?next=https%3A%2F%2Fsvc%3Amade-up-14%40db.example.com',
     `https://app.example.com/?next=%2Freset%2F${HEX}`,
     'https://app.example.com/password%3dmade-up-14',
@@ -96,6 +127,8 @@ describe('the time these checks take', () => {
       '%25'.repeat(2730),
       `%${'25'.repeat(4000)}`,
       '%2F%2F%61%3A'.repeat(680),
+      '%0A%2F%2Fa%3A'.repeat(630),
+      '/reset//'.repeat(1024),
       'x//a:b'.repeat(1365),
     ];
     const started = performance.now();

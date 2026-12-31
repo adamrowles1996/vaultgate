@@ -135,7 +135,7 @@ join this surface only on a deployment that enables the layer, for tokens with a
   `;`, `=` or `,`); or a path segment that looks random after one that names a secret, as in
   `/reset/<secret>`; or a PEM or PGP private-key armour line; or a bare token of a shape listed
   below. The value is read as written and with the percent codes of printable ASCII decoded, up to
-  three times over. A value longer than 8,192 characters is withheld unread. Every pattern is bounded so the check is linear in the value's length. This
+  three times over; each reading is also tried with a space for every other percent code. A value longer than 8,192 characters is withheld unread. Every pattern is bounded so the check is linear in the value's length. This
   applies to trashed items exactly as to live ones. People store secrets in text fields
   (a "Secret Value" or "API Key" created visible), and metadata must never be able to print
   one; ordinary text values such as usernames, hosts and ids stay readable. `get_secret`

@@ -96,7 +96,7 @@ function hasSecretPair(value: string): boolean {
   return false;
 }
 
-function hasEmbeddedSecret(value: string): boolean {
+function hasShape(value: string): boolean {
   return (
     ADDRESS_WITH_PASSWORD.test(value) ||
     PRIVATE_KEY_ARMOUR.test(value) ||
@@ -107,10 +107,23 @@ function hasEmbeddedSecret(value: string): boolean {
 }
 
 /**
-The percent code of a printable ASCII character. Any other code cannot hide a shape listed here,
-and decoding only these never fails on a malformed one.
+The percent code of a printable ASCII character. Decoding only these never fails on a malformed one.
 */
 const PERCENT_CODE = /%([2-7][\da-f])/gi;
+
+/**
+The percent code of any other byte: a line break, or part of a letter outside ASCII.
+*/
+const OTHER_PERCENT_CODE = /%[0189a-f][\da-f]/gi;
+
+/**
+Reads the value twice when it holds such a code: as written, where the code may be part of a
+password, and with a space for the code, whose last digit would otherwise join the word after it.
+*/
+function hasEmbeddedSecret(value: string): boolean {
+  const spaced = value.replaceAll(OTHER_PERCENT_CODE, ' ');
+  return hasShape(value) || (spaced !== value && hasShape(spaced));
+}
 
 /**
 How many times percent codes are decoded: an address inside the query of an address inside another.

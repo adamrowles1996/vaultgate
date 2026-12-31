@@ -29,11 +29,11 @@ const PATH_LABEL_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
-A path segment and the one after it. A segment after two slashes is a host, not a label. The second
-is only looked at, never consumed, so it can be the label of a third; both are bounded, so the scan
-stays linear.
+A path segment and the one after it. A segment after two slashes is a host, not a label, unless the
+slashes follow a name: that is a doubled slash inside a path. The second is only looked at, never
+consumed, so it can be the label of a third; both are bounded, so the scan stays linear.
 */
-const PATH_PAIR = /(?<!\/)\/([a-z][\w.-]{0,40})(?=\/([^\s/?#&;,"'<>]{8,512}))/gi;
+const PATH_PAIR = /(?<!(?<![\w.-])\/)\/(\w[\w.-]{0,40})(?=\/{1,2}([^\s/?#&;,"'<>]{8,512}))/g;
 
 /**
 A run of eight or more letters and digits with a letter and two digits in it, which words, versions,
