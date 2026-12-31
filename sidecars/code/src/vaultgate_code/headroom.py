@@ -9,6 +9,7 @@ passed anyway, so that a build which does not fit fails alone.
 from __future__ import annotations
 
 import contextlib
+import os
 from pathlib import Path
 
 CGROUP_ROOT = Path("/sys/fs/cgroup")
@@ -33,6 +34,15 @@ def free_bytes(cgroup_root: Path = CGROUP_ROOT, process: Path = PROCESS) -> int 
     except (OSError, StopIteration, ValueError):  # another layout, or `max`: no limit
         return None
     return limit - limit // SPARE_DIVISOR - used
+
+
+def anonymous_bytes(pid: int, processes: Path = Path("/proc")) -> int:
+    """Return the anonymous memory of a process, 0 once it is gone."""
+    try:
+        fields = (processes / str(pid) / "statm").read_text(encoding="ascii").split()
+        return (int(fields[1]) - int(fields[2])) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, IndexError, ValueError):
+        return 0
 
 
 def volunteer(process: Path = PROCESS) -> None:

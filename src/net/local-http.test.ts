@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type RequestOptions } from 'node:http';
+import { createServer as createSocketServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -107,6 +108,7 @@ describe('the local HTTP client (ACT-113)', () => {
     expect(recorded.options).toStrictEqual([
       {
         socketPath: '/run/sidecar.sock',
+        agent: false,
         method: 'POST',
         path: '/v1/search',
         headers: { connection: 'close', 'content-type': 'application/json' },
@@ -231,6 +233,34 @@ describe('the local HTTP client over a real Unix socket (ACT-114)', () => {
         close: 'close',
       });
       expect(received.join('')).toBe('gzip bytes');
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('ACT-113 never sends a request on a connection the server is about to close without saying so', async () => {
+    directory = mkdtempSync(join(tmpdir(), 'vg-local-http-'));
+    const socket = join(directory, 'sidecar.sock');
+    let connections = 0;
+    // As Python's http.server answers `connection: close`: it closes, a moment later, unannounced.
+    const server = createSocketServer((connection) => {
+      connections += 1;
+      connection.on('error', () => {
+        connection.destroy();
+      });
+      connection.once('data', () => {
+        connection.write('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}');
+        setTimeout(() => connection.destroy(), 5);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    try {
+      const http = createLocalHttp(`unix:${socket}`);
+      for (const method of ['GET', 'POST', 'GET'] as const) {
+        const answer = await http({ method, path: '/', signal, maxResponseBytes: 64 });
+        expect(answer.status).toBe(200);
+      }
+      expect(connections).toBe(3);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

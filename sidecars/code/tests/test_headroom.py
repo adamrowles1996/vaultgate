@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -52,3 +53,15 @@ def test_a_volunteer_is_the_first_process_killed(tmp_path: Path) -> None:
     headroom.volunteer(tmp_path)
     assert (tmp_path / "oom_score_adj").read_text() == "1000"
     headroom.volunteer(tmp_path / "absent")
+
+
+def test_the_anonymous_memory_of_a_process(tmp_path: Path) -> None:
+    """ACT-107: what is resident less what is shared; a process that is gone holds nothing."""
+    page = os.sysconf("SC_PAGE_SIZE")
+    (tmp_path / "7").mkdir()
+    (tmp_path / "7" / "statm").write_text("900 300 100 1 0 200 0\n")
+    assert headroom.anonymous_bytes(7, tmp_path) == 200 * page
+    assert headroom.anonymous_bytes(8, tmp_path) == 0
+    (tmp_path / "7" / "statm").write_text("")
+    assert headroom.anonymous_bytes(7, tmp_path) == 0
+    assert headroom.anonymous_bytes(os.getpid()) > 1 << 20

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any, cast
 
 from semble import SembleIndex
@@ -91,11 +92,11 @@ def test_reserving_makes_room_before_a_load() -> None:
     loaded = Loaded(budget=30, trim=lambda: trims.append(1))
     loaded.put(A, index("a"), 10, set())
     loaded.put(B, index("b"), 10, set())
-    loaded.reserve(5, set())  # 25 of 30: it fits, nothing goes
+    loaded.reserve(5, 5, set())  # 25 of 30: it fits, nothing goes
     assert (loaded.usage(), trims) == ((2, 20), [])
-    loaded.reserve(15, {A})  # 35 of 30: b goes, a is read by the query
+    loaded.reserve(15, 15, {A})  # 35 of 30: b goes, a is read by the query
     assert (label(loaded.get(A)), loaded.get(B), trims) == ("a", None, [1])
-    loaded.reserve(100, {A})  # nothing but what the query reads is left to drop
+    loaded.reserve(100, 100, {A})  # nothing but what the query reads is left to drop
     assert (loaded.usage(), trims) == ((1, 10), [1])
 
 
@@ -135,3 +136,58 @@ def test_release_drops_everything_and_trims_only_then() -> None:
     loaded.put(B, index("b"), 10, set())
     loaded.release()
     assert (loaded.usage(), trims) == ((0, 0), [1])
+
+
+def test_reserving_leaves_the_limit_its_room() -> None:
+    """ACT-107: within the budget, indexes still go while the deployment's limit has no room."""
+    loaded = Loaded(budget=100, trim=lambda: None, room=lambda: 50 - loaded.usage()[1])
+    loaded.put(A, index("a"), 10, set())
+    loaded.put(B, index("b"), 10, set())
+    loaded.reserve(5, 30, set())  # 30 free: it fits
+    assert loaded.usage()[0] == 2
+    assert loaded.unprotected({A}) == 10
+    loaded.reserve(5, 35, set())  # a, the least recently used, is enough
+    assert (loaded.get(A), label(loaded.get(B))) == (None, "b")
+    loaded.reserve(5, 1000, {B})  # what the query reads stays, whatever the room
+    assert label(loaded.get(B)) == "b"
+
+
+def test_a_dropped_index_is_gone_before_its_memory_is_used() -> None:
+    """ACT-107: whoever drops an index waits until the last query reading it has answered."""
+    trims: list[int] = []
+    loaded = Loaded(budget=30, trim=lambda: trims.append(1))
+    loaded.put(A, index("a"), 10, set())
+    reading = [loaded.get(A)]
+    release = threading.Thread(target=loaded.release)
+    release.start()
+    release.join(0.2)
+    assert (release.is_alive(), trims, loaded.usage()) == (True, [], (0, 0))
+    reading.clear()
+    release.join(10)
+    assert (release.is_alive(), trims) == (False, [1])
+
+
+def test_an_index_dropped_earlier_is_waited_for_too() -> None:
+    """ACT-107: what settling dropped may still be read when a build or a load wants its room."""
+    for wants_room in (Loaded.release, lambda loaded: loaded.reserve(1, 1, set())):
+        loaded = Loaded(budget=5, trim=lambda: None)
+        loaded.put(A, index("a"), 10, set())
+        reading = [loaded.get(A)]
+        loaded.drop_key("a")
+        assert loaded.usage() == (0, 0)
+        waiting = threading.Thread(target=wants_room, args=(loaded,))
+        waiting.start()
+        waiting.join(0.2)
+        assert waiting.is_alive()
+        reading.clear()
+        waiting.join(10)
+        assert not waiting.is_alive()
+
+
+def test_a_query_that_never_ends_holds_nobody_up_for_long() -> None:
+    """ACT-107: the wait for a dropped index has an end."""
+    loaded = Loaded(budget=30, trim=lambda: None, leave_wait_s=0.05)
+    loaded.put(A, index("a"), 10, set())
+    reading = loaded.get(A)
+    loaded.release()
+    assert label(reading) == "a"

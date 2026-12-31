@@ -270,3 +270,17 @@ def test_a_response_write_failure_closes_the_connection(monkeypatch: pytest.Monk
     handler._respond(200, {"ok": True}, unread=True)
     assert handler.close_connection is True
     assert calls == [200]
+
+
+def test_a_connection_that_will_close_says_so(serve: Serve) -> None:
+    """ACT-113: a client that asks for `close` is told `close`, so it never reuses the connection.
+
+    One that does not ask keeps it, and may send its next request on it.
+    """
+    client = serve()
+    ask = b"GET /v1/health HTTP/1.1\r\nHost: sidecar\r\n"
+    closing = raw_exchange(client, ask + b"Connection: close\r\n\r\n")
+    assert closing.count(b"\r\nConnection: close\r\n") == 1
+    kept = raw_exchange(client, ask + b"\r\n" + ask + b"Connection: close\r\n\r\n")
+    assert kept.count(b"HTTP/1.1 200") == 2
+    assert kept.count(b"\r\nConnection: close\r\n") == 1

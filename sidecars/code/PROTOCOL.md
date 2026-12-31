@@ -211,12 +211,19 @@ deleted key is abandoned and its result discarded. Idempotent: `200 {"deleted": 
   1–200. `max_snippet_lines`: an integer ≥ 0 or `null`. `paths` and `languages`: at most 20 each
   (passed to `semble` as `filter_paths` and `filter_languages`; with several indexes a path
   carries its label prefix, as the results do).
-- A variant not yet built is built first (single flight per key and variant, in a child process,
-  under the global build concurrency) and the request waits for it; the caller bounds the wait
-  by its own timeout, and an abandoned request does not cancel the build.
+- A variant that holds more content types than `content` answers for them: only chunks of files of
+  those types are ranked, and `semble` scores a chunk by itself, so the answer is the one a variant
+  of `content` alone gives. Of several such variants a loaded one is read, then the smallest. One
+  difference is deliberate: a file a `.gitignore` re-includes is in every variant `semble` builds,
+  and here it is found only under its own type.
+- When no variant holds `content`, one of exactly `content` is built first (single flight per key
+  and variant, in a child process, under the global build concurrency) and the request waits for
+  it; the caller bounds the wait by its own timeout, and an abandoned request does not cancel the
+  build. Every variant a request needs is built before any is loaded.
 - One index is searched as it is. Several are merged with `SembleIndex.merge` exactly as
   `semble`'s MCP server merges repositories, the label standing for the repository name, so every
-  `file_path` is `<label>/<path>`; the merged index is cached while its parts stay loaded.
+  `file_path` is `<label>/<path>`. What a variant holds beyond `content` is cut away before the
+  merge. The merged index is cached; one made of whole variants goes when one of them does.
 - `404 snapshot_missing` (`detail.key`) when a key has no snapshot or it is deleted while its
   variant builds; a variant that cannot be built answers as a build does (`422 build_timeout` or
   `build_failed` with `detail.variant`, `507 storage_full`).
@@ -245,7 +252,7 @@ deleted key is abandoned and its result discarded. Idempotent: `200 {"deleted": 
 `content` follows `semble`'s `format_results`: `null` gives the whole chunk, `0` leaves the field
 out, `N` gives the chunk's first `N` lines. `score` is a JSON number. `language` is `semble`'s
 language of the chunk, or `null`. An empty result list is `200` with `results: []`. `variants`
-lists each index read, in the order of `indexes`.
+lists each index read, in the order of `indexes`; a `variant` may hold more than `content`.
 
 ### `POST /v1/related`
 
@@ -253,7 +260,7 @@ lists each index read, in the order of `indexes`.
 `file_path` obeys the path rules below (with several indexes it starts with a label) and `line`
 is ≥ 1. The seed chunk is found with `semble`'s own rule (the chunk of that file containing the
 line, preferring one the line is not the last line of) and passed to `find_related`.
-`404 chunk_not_found` when no chunk holds that line (or the variant has no chunks). `200` as for
+`404 chunk_not_found` when no chunk of `content` holds that line (or the variant has no chunks). `200` as for
 search; `results` may be empty when nothing is related.
 
 ### `POST /v1/read`
@@ -321,14 +328,22 @@ excluded, whether or not the repository has it.
   budget holds again. A variant larger than the whole budget is still served, alone, and the most
   recently used variant stays loaded after its query even then.
 - **Memory limit:** the deployment may cap the sidecar's memory with a cgroup, and passing that cap
-  gets a process killed. Three rules keep that from ending the sidecar:
+  gets a process killed. These rules keep that from ending the sidecar, or a build:
   - Every loaded variant and merge is dropped just before a build child starts, so the build has
-    the memory; the next query loads what it needs from disk again.
+    the memory; the next query loads what it needs from disk again. A dropped index leaves memory
+    when the last query reading it has answered, so a build, a load or a merge that needs its room
+    waits for that, for at most ten seconds.
+  - While a build runs, queries leave it the memory it is expected to need and has not taken yet:
+    320 MiB and 3.4 times the size on disk of the owner's largest variant of the same content (its
+    measured peak is 300 MB and 3.3 times), or everything that is free when the owner has none.
   - The build child raises its own `oom_score_adj` to the highest value, so when the cap is passed
     it is the process killed, and its build is `422 build_failed`.
-  - A merge is refused with `422 search_too_large` before it starts when 2.5 times the indexes'
-    size on disk (its measured peak, beyond the loaded indexes) is more than what is free: the
-    cgroup v2 limit, less a twentieth of it and the anonymous memory in use. Without a cgroup v2
-    limit to read, nothing is refused.
+  - What is free is the cgroup v2 limit, less a twentieth of it, the anonymous memory in use and a
+    running build's share. Before each load or merge, indexes the query does not read are dropped,
+    even within the budget, until its peak fits what is free.
+  - A merge is refused with `422 search_too_large` before it starts when 2.5 times the size on disk
+    of what it merges (its measured peak, beyond the parts) is more than what is free or can be
+    freed; the parts still to be loaded count too. Without a cgroup v2 limit to read, nothing is
+    refused.
 - Start-up reconciles: temporary directories are removed, snapshots with unreadable metadata are
   deleted, and the caps are enforced once.

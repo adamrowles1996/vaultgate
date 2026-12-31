@@ -5,6 +5,11 @@
  * A request body may be a stream (the `code` archive, ACT-105), which is
  * written as it arrives; the response body is read up to a cap and no
  * further, so a misbehaving sidecar cannot make vaultgate buffer without end.
+ *
+ * Every request has a connection of its own (`agent: false`). The default
+ * agent keeps one for reuse unless the *answer* says `connection: close`,
+ * whatever the request said, so a server that closes without saying so
+ * fails the next request with a reset it never saw.
  */
 import { request as httpRequest, type RequestOptions } from 'node:http';
 import { Readable, type Writable } from 'node:stream';
@@ -132,6 +137,7 @@ export function createLocalHttp(
       request,
       {
         ...target,
+        agent: false,
         method: local.method,
         path: local.path,
         headers: { connection: 'close', ...local.headers },
