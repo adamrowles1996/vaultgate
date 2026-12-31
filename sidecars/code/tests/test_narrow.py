@@ -9,6 +9,7 @@ import pytest
 from semble import ContentType, SembleIndex
 
 import archives
+import repo
 from conftest import ServiceFactory, put
 from vaultgate_code import engine, indexes, narrow, query
 from vaultgate_code.errors import ApiError
@@ -162,11 +163,103 @@ def test_a_merge_holds_only_what_was_asked(acme: Service, monkeypatch: pytest.Mo
     assert ask(acme, "bare", "bare-too", content=["docs"], query="tax")["results"] == []
 
 
-def test_a_cut_that_does_not_fit_is_refused(make_service: ServiceFactory) -> None:
-    """ACT-107: a merge is refused as soon as what it has cut out is too much."""
-    service = make_service(free_bytes=lambda: 0, max_memory_bytes=1)
+def test_a_cut_that_does_not_fit_is_refused_before_anything_is_loaded(
+    make_service: ServiceFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ACT-107: what a merge takes is known from the indexes on disk."""
+    free = [1 << 30]
+    service = make_service(free_bytes=lambda: free[0])
     for key in ("a", "b"):
         put(service, key, variants=[WHOLE_LIST])
+    loads: list[str] = []
+    real = engine.load_variant
+
+    def loading(directory: str) -> SembleIndex:
+        loads.append(directory)
+        return real(directory)
+
+    monkeypatch.setattr(engine, "load_variant", loading)
+    free[0] = 0
     with pytest.raises(ApiError) as caught:
         ask(service, "a", "b", content=["code"], query="tax")
-    assert caught.value.code == "search_too_large"
+    assert (caught.value.code, loads) == ("search_too_large", [])
+    free[0] = 1 << 30
+    assert ask(service, "a", "b", content=["code"], query="tax")["results"]
+    assert len(loads) == 2
+
+
+def test_an_index_with_nothing_asked_for_is_not_loaded(
+    acme: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ACT-107: its files say so; and an index in use for a cut is not dropped for the cut."""
+    put(acme, "bare", [archives.file("a.py", "def tax():\n    return 1\n")], variants=[WHOLE_LIST])
+    acme.loaded.budget = 1
+    real = narrow.extracted
+    rooms: list[tuple[int, int]] = []
+    reserve = acme.loaded.reserve
+
+    def cutting(index: SembleIndex, content: Any) -> SembleIndex:
+        assert acme.loaded.get((("acme", WHOLE),)) is index
+        return real(index, content)
+
+    def reserving(size: int, peak: int) -> None:
+        rooms.append((size, peak))
+        reserve(size, peak)
+
+    monkeypatch.setattr(narrow, "extracted", cutting)
+    monkeypatch.setattr(acme.loaded, "reserve", reserving)
+    found = ask(acme, "acme", "bare", content=["docs"], query="invoice tax")
+    assert {entry["label"] for entry in found["results"]} == {"acme"}
+    (loaded, load_peak), (_, cut_peak), (merged, merge_peak) = rooms  # one load: acme's
+    assert load_peak == int(loaded * indexes.LOAD_PEAK)
+    assert 0 < merged < cut_peak < loaded
+    assert merge_peak == int(merged * indexes.MERGE_PEAK)
+
+
+def test_a_merge_reads_the_exact_index_when_there_is_one(acme: Service) -> None:
+    """ACT-107: nothing has to be cut out of it, even when a larger one is loaded."""
+    variant(acme, ["docs"])
+    put(acme, "other", variants=[WHOLE_LIST])
+    ask(acme, "acme", content=["config"], query="tax")
+    alone = ask(acme, "acme", content=["docs"], query="tax")
+    assert alone["variants"][0]["variant"] == WHOLE
+    found = ask(acme, "acme", "other", content=["docs"], query="tax")
+    assert [used["variant"] for used in found["variants"]] == ["docs", WHOLE]
+
+
+def test_a_definition_in_another_type_is_not_brought_back(make_service: ServiceFactory) -> None:
+    """ACT-107: semble adds chunks that define the symbol asked for, wherever they are."""
+    service = make_service()
+    members = [
+        archives.file("use.py", "def paint(widget):\n    return widget.colour\n"),
+        archives.file("widget.md", "# Widget\n\nclass Widget holds a colour.\n"),
+    ]
+    put(service, "acme", members, variants=[WHOLE_LIST])
+    whole = variant(service, WHOLE_LIST)
+    everything = whole.search("Widget", 5)
+    assert everything[0].chunk.file_path == "widget.md"
+    held = narrow.positions(whole, [ContentType.CODE])
+    assert [chunk.file_path for chunk in narrow._Selected(whole.chunks, held)] == ["use.py"]
+    found = narrow.ranked(whole, [ContentType.CODE], "Widget", 5, None, None)
+    assert {result.chunk.file_path for result in found} <= {"use.py"}
+
+
+def test_related_chunks_are_those_of_the_index_alone(make_service: ServiceFactory) -> None:
+    """ACT-107: for a seed with a language, and for one with none, which semble does not filter."""
+    service = make_service()
+    extra = [
+        archives.file(".gitignore", "*.unknown\n!plain.unknown\n"),
+        archives.file("plain.unknown", "An invoice adds tax at the rate of the customer.\n"),
+    ]
+    put(service, "acme", [*repo.members(), *extra], variants=[WHOLE_LIST])
+    whole = variant(service, WHOLE_LIST)
+    for content in (["code"], ["docs"], ["code", "docs"]):
+        alone, types = variant(service, content), engine.content_types(content)
+        assert any(chunk.language is None for chunk in alone.chunks)
+        for seed in alone.chunks:
+            expected = engine.render(alone.find_related(seed, top_k=4), None)
+            found = engine.render(narrow.related(whole, types, seed, 4), None)
+            assert [entry["file_path"] for entry in found] == [e["file_path"] for e in expected]
+            assert [entry["score"] for entry in found] == pytest.approx(
+                [entry["score"] for entry in expected], abs=1e-5
+            )

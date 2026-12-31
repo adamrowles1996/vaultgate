@@ -102,7 +102,7 @@ class Service:
 
     def _make_room(self) -> None:
         """Before a build child starts: let the query that is loading finish, then drop it all."""
-        with self.loaded.loading:
+        with self.loaded.exclusively(set()):
             self.loaded.release()
 
     # health, list, status -------------------------------------------------------------------
@@ -281,7 +281,7 @@ class Service:
                 content,
                 snapshot.build_timeout_s,
                 snapshot.cancelled,
-                expected_bytes(self.store.all(), snapshot.owner, name),
+                expected_bytes(self.store.all(), snapshot.owner, content),
             )
         except ApiError as error:
             detail = {**(counts.detail() if counts else {}), "variant": name}

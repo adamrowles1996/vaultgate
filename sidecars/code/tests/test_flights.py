@@ -73,11 +73,11 @@ def test_late_joiners_find_the_variant_built_and_loaded(make_service: ServiceFac
     assert snapshot is not None
     info = snapshot.variants["code"]
     assert indexes.build_on_demand(service, snapshot, ("code",)) is info
-    wanted = indexes.part(service, "acme", snapshot, ("code",))
+    wanted = indexes.part(service, "acme", snapshot, ("code",), merging=False)
     loaded = indexes.gathered(service, [wanted], ("code",))
     assert loaded is not None
     assert indexes.gathered(service, [wanted], ("code",)) is loaded
-    assert indexes._load(service, wanted, set()) is loaded  # it waited while another loaded it
+    assert indexes._load(service, wanted) is loaded  # it waited while another loaded it
 
 
 def test_a_search_for_one_content_type_waits_for_no_build(make_service: ServiceFactory) -> None:

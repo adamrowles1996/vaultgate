@@ -213,9 +213,10 @@ deleted key is abandoned and its result discarded. Idempotent: `200 {"deleted": 
   carries its label prefix, as the results do).
 - A variant that holds more content types than `content` answers for them: only chunks of files of
   those types are ranked, and `semble` scores a chunk by itself, so the answer is the one a variant
-  of `content` alone gives. Of several such variants a loaded one is read, then the smallest. One
-  difference is deliberate: a file a `.gitignore` re-includes is in every variant `semble` builds,
-  and here it is found only under its own type.
+  of `content` alone gives. Of several such variants a loaded one is read, then the smallest; with
+  several indexes, one of exactly `content` first. One difference is deliberate: a file a
+  `.gitignore` re-includes is in every variant `semble` builds, and here it is found only under its
+  own type.
 - When no variant holds `content`, one of exactly `content` is built first (single flight per key
   and variant, in a child process, under the global build concurrency) and the request waits for
   it; the caller bounds the wait by its own timeout, and an abandoned request does not cancel the
@@ -223,7 +224,8 @@ deleted key is abandoned and its result discarded. Idempotent: `200 {"deleted": 
 - One index is searched as it is. Several are merged with `SembleIndex.merge` exactly as
   `semble`'s MCP server merges repositories, the label standing for the repository name, so every
   `file_path` is `<label>/<path>`. What a variant holds beyond `content` is cut away before the
-  merge. The merged index is cached; one made of whole variants goes when one of them does.
+  merge, and one with nothing of `content` is not loaded. The merged index is cached; one made of
+  whole variants goes when one of them does.
 - `404 snapshot_missing` (`detail.key`) when a key has no snapshot or it is deleted while its
   variant builds; a variant that cannot be built answers as a build does (`422 build_timeout` or
   `build_failed` with `detail.variant`, `507 storage_full`).
@@ -334,16 +336,18 @@ excluded, whether or not the repository has it.
     when the last query reading it has answered, so a build, a load or a merge that needs its room
     waits for that, for at most ten seconds.
   - While a build runs, queries leave it the memory it is expected to need and has not taken yet:
-    320 MiB and 3.4 times the size on disk of the owner's largest variant of the same content (its
-    measured peak is 300 MB and 3.3 times), or everything that is free when the owner has none.
+    320 MiB and 3.4 times the size on disk of the owner's largest variant that holds the content
+    (its measured peak is 300 MB and 3.3 times the size of what it builds), or everything that is
+    free when the owner has none.
   - The build child raises its own `oom_score_adj` to the highest value, so when the cap is passed
     it is the process killed, and its build is `422 build_failed`.
   - What is free is the cgroup v2 limit, less a twentieth of it, the anonymous memory in use and a
     running build's share. Before each load or merge, indexes the query does not read are dropped,
     even within the budget, until its peak fits what is free.
-  - A merge is refused with `422 search_too_large` before it starts when 2.5 times the size on disk
-    of what it merges (its measured peak, beyond the parts) is more than what is free or can be
-    freed; the parts still to be loaded count too. Without a cgroup v2 limit to read, nothing is
-    refused.
+  - A merge is refused with `422 search_too_large`, before anything is loaded for it, when it would
+    need more at any step than is free or can be freed: to load an index (1.65 times its size on
+    disk), to cut the content out of it (1.1 times that content's share and a quarter of the index),
+    or to merge (2.5 times the size of what is merged, beyond the parts). So one refused while a
+    build runs may be answered after it. Without a cgroup v2 limit to read, nothing is refused.
 - Start-up reconciles: temporary directories are removed, snapshots with unreadable metadata are
   deleted, and the caps are enforced once.

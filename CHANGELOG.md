@@ -22,7 +22,8 @@ All notable changes to this project are documented here. The format follows
   call makes one index instead of two (ACT-107, ACT-108).
 - A code index build no longer runs out of memory because of the searches beside it. A search never
   holds loaded indexes while it waits for a build, a dropped index has left memory before its room
-  is used again, and searches leave a running build the memory it still needs (ACT-107).
+  is used again, and searches leave a running build the memory it still needs. A search over
+  several large repositories may therefore be refused while a large build runs (ACT-107).
 - A search over several repositories merges only the content it was asked for, so a search of the
   documents of large repositories fits where it was refused (ACT-107).
 - Calls to the code sidecar no longer fail now and then with `index_unavailable` while it is

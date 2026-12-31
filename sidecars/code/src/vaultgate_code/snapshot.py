@@ -126,11 +126,21 @@ def disk_usage(path: Path) -> int:
     return total
 
 
-def expected_bytes(snapshots: Iterable[Snapshot], owner: str, name: str) -> int | None:
-    """What a build of the variant should need, from the owner's largest one; None at first."""
+def holding(variants: Iterable[str], content: Iterable[str]) -> list[str]:
+    """The variants, by name, that hold every type of `content`."""
+    wanted = set(content)
+    return [name for name in variants if wanted <= set(name.split("+"))]
+
+
+def expected_bytes(snapshots: Iterable[Snapshot], owner: str, content: Iterable[str]) -> int | None:
+    """What a build of `content` should need, from the owner's variants that hold it.
+
+    The smallest of a snapshot's, for the snapshot where that is largest; None when there is none.
+    """
+    wanted = tuple(content)
     sizes = [
-        snapshot.variants[name]["storage_bytes"]
+        min(snapshot.variants[name]["storage_bytes"] for name in names)
         for snapshot in snapshots
-        if snapshot.owner == owner and name in snapshot.variants
+        if snapshot.owner == owner and (names := holding(list(snapshot.variants), wanted))
     ]
     return BUILD_BASE + int(BUILD_PEAK * max(sizes)) if sizes else None

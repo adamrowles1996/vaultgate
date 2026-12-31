@@ -23,9 +23,14 @@ def _parts(service: Service, request: validate.Query, snapshots: list[Any]) -> l
     """Every index the query reads, built as needed. None is loaded yet: a build takes minutes."""
     labels = [label for _, label in request.indexes]
     return [
-        indexes.part(service, label, snapshot, request.content)
+        indexes.part(service, label, snapshot, request.content, merging=len(labels) > 1)
         for label, snapshot in zip(labels, snapshots, strict=True)
     ]
+
+
+def _is_whole(parts: list[Part], content: tuple[str, ...]) -> bool:
+    """True when the index `gathered` gives holds `content` and nothing else, as a merge does."""
+    return len(parts) > 1 or indexes.is_exact(parts, content)
 
 
 def _answer(parts: list[Part], rendered: list[dict[str, Any]]) -> dict[str, Any]:
@@ -69,7 +74,7 @@ def _search(service: Service, body: object) -> dict[str, Any]:
         paths, languages = request.paths or None, request.languages or None
         if index is None:
             results = []
-        elif len(parts) > 1 or indexes.is_exact(parts, request.content):
+        elif _is_whole(parts, request.content):
             results = index.search(
                 request.query, request.top_k, filter_paths=paths, filter_languages=languages
             )
@@ -86,18 +91,16 @@ def _related(service: Service, body: object) -> dict[str, Any]:
     with service.store.using(key for key, _ in request.indexes) as snapshots:
         parts = _parts(service, request, snapshots)
         index = indexes.gathered(service, parts, request.content)
+        types = engine.content_types(request.content)
         chunk = (
             None if index is None else resolve_chunk(index.chunks, request.file_path, request.line)
         )
-        if chunk is not None and not narrow.holds(
-            chunk.file_path, engine.content_types(request.content)
-        ):
-            chunk = None
-        if index is None or chunk is None:
+        if index is None or chunk is None or not narrow.holds(chunk.file_path, types):
             raise ApiError(404, "chunk_not_found", "no indexed chunk holds that line")
-        results = index.find_related(
-            chunk, top_k=request.top_k, max_snippet_lines=request.max_snippet_lines
-        )
+        if _is_whole(parts, request.content):
+            results = index.find_related(chunk, top_k=request.top_k)
+        else:
+            results = narrow.related(index, types, chunk, request.top_k)
         service.store.touch(snapshots)
     return _answer(parts, engine.render(results, request.max_snippet_lines))
 

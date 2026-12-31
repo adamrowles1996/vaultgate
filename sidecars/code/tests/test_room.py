@@ -9,9 +9,10 @@ import pytest
 import childtargets
 from conftest import ServiceFactory, put
 from test_eviction import SMALL, keys, search
+from vaultgate_code import indexes
 from vaultgate_code.errors import ApiError
 from vaultgate_code.service import Service
-from vaultgate_code.snapshot import BUILD_BASE, BUILD_PEAK, expected_bytes
+from vaultgate_code.snapshot import BUILD_BASE, BUILD_PEAK, Snapshot, expected_bytes
 
 
 def test_a_running_build_keeps_its_share_of_the_memory(make_service: ServiceFactory) -> None:
@@ -25,9 +26,6 @@ def test_a_running_build_keeps_its_share_of_the_memory(make_service: ServiceFact
     snapshot = service.store.get("a")
     assert snapshot is not None
     size = snapshot.variants["code"]["storage_bytes"]
-    assert expected_bytes([snapshot], snapshot.owner, "code") == BUILD_BASE + int(BUILD_PEAK * size)
-    assert expected_bytes([snapshot], snapshot.owner, "docs") is None
-    assert expected_bytes([snapshot], "another", "code") is None
     assert service.room() == 1 << 30
     service.runner._target = childtargets.sleep_forever
     building = threading.Thread(target=lambda: _abandoned(service, "c"))
@@ -36,7 +34,8 @@ def test_a_running_build_keeps_its_share_of_the_memory(make_service: ServiceFact
         threading.Event().wait(0.05)
     room = service.room()
     assert room is not None
-    assert (1 << 30) - BUILD_BASE - 2 * int(BUILD_PEAK * size) <= room < 1 << 30
+    whole = (1 << 30) - BUILD_BASE - 2 * int(BUILD_PEAK * size)
+    assert whole + (1 << 20) < room < 1 << 30  # what the child holds already is not counted twice
     service.free_bytes = lambda: BUILD_BASE // 2
     assert service.room() == 0
     with pytest.raises(ApiError) as caught:
@@ -74,13 +73,63 @@ def test_a_build_waits_for_the_query_that_is_loading(make_service: ServiceFactor
     """ACT-107: a build's child starts once the query loading its indexes has them, not beside."""
     service = make_service()
     put(service, "a", SMALL, variants=[["code"]])
-    service.loaded.loading.acquire()
     building = threading.Thread(target=lambda: put(service, "b", SMALL, variants=[["code"]]))
-    building.start()
-    while service.runner.growth() == 0:
-        threading.Event().wait(0.02)
-    threading.Event().wait(0.2)
-    assert service.runner.running == 0
-    service.loaded.loading.release()
+    with service.loaded.exclusively(set()):
+        building.start()
+        while service.runner.growth() == 0:
+            threading.Event().wait(0.02)
+        threading.Event().wait(0.2)
+        assert service.runner.running == 0
     building.join()
     assert keys(service) == ["a", "b"]
+
+
+def test_what_a_build_should_need_comes_from_the_indexes_that_hold_its_content() -> None:
+    """ACT-107: a narrower index needs no more than the smallest that holds it; the largest wins."""
+
+    def snapshot(owner: str, **sizes: int) -> Snapshot:
+        variants = {name.replace("_", "+"): {"storage_bytes": size} for name, size in sizes.items()}
+        return Snapshot("key", owner, "0" * 40, 0, 0, 0, 0, {}, 0, 60, variants)
+
+    mine = [
+        snapshot("me", code_docs_config=900, docs=50),
+        snapshot("me", code_docs_config=1000),
+        snapshot("me"),
+        snapshot("you", docs=9000),
+    ]
+
+    def expected(size: int) -> int:
+        return BUILD_BASE + int(BUILD_PEAK * size)
+
+    assert expected_bytes(mine, "me", ["code", "docs", "config"]) == expected(1000)
+    assert expected_bytes(mine, "me", ["docs"]) == expected(1000)
+    assert expected_bytes(mine[:1], "me", ["docs"]) == expected(50)
+    assert expected_bytes(mine[:1], "me", ["code"]) == expected(900)
+    assert expected_bytes(mine, "nobody", ["docs"]) is None
+    assert expected_bytes(mine[3:], "you", ["code"]) is None
+
+
+def test_the_peak_of_a_merge_counts_every_step() -> None:
+    """ACT-107: loading each index, cutting a part out of it, and the merge itself."""
+
+    def part(size: int) -> indexes.Part:
+        bare = Snapshot("key", "me", "0" * 40, 0, 0, 0, 0, {}, 0, 60)
+        return indexes.Part("label", bare, "code", {"storage_bytes": size, "chunks": 1})
+
+    peak = indexes._peak
+    assert peak([part(100), part(100)], 0, []) == 200 * indexes.MERGE_PEAK
+    unloaded = 200 * indexes.LOADED
+    assert peak([part(100), part(100)], 200, []) == unloaded + 200 * indexes.MERGE_PEAK
+    small = indexes._Cut(part(1000), 10)  # a small part of a large index: loading it is the peak
+    assert peak([], 0, [small]) == 1000 * indexes.LOAD_PEAK
+    large = indexes._Cut(part(1000), 900)  # nearly all of it: the merge is
+    assert large.peak == int(900 * indexes.CUT_PEAK + 1000 * indexes.CUT_SCAN)
+    merged = 900 * indexes.LOADED + 900 * indexes.MERGE_PEAK
+    assert peak([], 0, [large]) == merged
+    after = part(100), 100 * indexes.LOADED
+    assert peak([after[0]], 100, [small]) == after[1] + 1000 * indexes.LOAD_PEAK
+    held = 600 * indexes.LOADED  # the second index is loaded beside the first cut
+    two = [indexes._Cut(part(1000), 600), indexes._Cut(part(1000), 1)]
+    assert peak([], 0, two) == max(
+        held + 1000 * indexes.LOAD_PEAK, held + indexes.LOADED + 601 * indexes.MERGE_PEAK
+    )

@@ -16,6 +16,7 @@ from __future__ import annotations
 import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vaultgate_code import engine, narrow, rules
@@ -23,6 +24,7 @@ from vaultgate_code.errors import search_too_large
 from vaultgate_code.extract import Abandoned
 from vaultgate_code.memory import Name, resident_bytes
 from vaultgate_code.service import Service, abandoned
+from vaultgate_code.snapshot import holding
 
 if TYPE_CHECKING:
     from semble import SembleIndex
@@ -30,11 +32,14 @@ if TYPE_CHECKING:
     from vaultgate_code.snapshot import Snapshot
 
 # Memory as a multiple of an index's size on disk, measured with semble 0.9.2: what a loaded index
-# keeps, what loading it takes at its peak, and what `SembleIndex.merge` allocates at its peak
-# beyond the loaded parts (2.45, for two and for four indexes of 247 MB).
+# keeps, what loading it takes at its peak, what `SembleIndex.merge` allocates at its peak beyond
+# the loaded parts (2.45, for two and for four indexes of 247 MB). Cutting a part out of an index
+# allocates at its peak that part's share, and what looking through the whole index takes.
 LOADED = 1.1
 LOAD_PEAK = 1.65
 MERGE_PEAK = 2.5
+CUT_PEAK = 1.1
+CUT_SCAN = 0.25
 
 
 @dataclass(frozen=True)
@@ -57,9 +62,11 @@ class Part:
         return int(self.info["storage_bytes"])
 
 
-def part(service: Service, label: str, snapshot: Snapshot, content: tuple[str, ...]) -> Part:
+def part(
+    service: Service, label: str, snapshot: Snapshot, content: tuple[str, ...], *, merging: bool
+) -> Part:
     """The variant of `snapshot` to read for `content`, built when none holds it."""
-    name = _holding(service, snapshot, content)
+    name = _holding(service, snapshot, content, merging=merging)
     if name is None:
         name = rules.variant_name(content)
         info = service.flights.run(
@@ -69,12 +76,18 @@ def part(service: Service, label: str, snapshot: Snapshot, content: tuple[str, .
     return Part(label, snapshot, name, snapshot.variants[name])
 
 
-def _holding(service: Service, snapshot: Snapshot, content: Sequence[str]) -> str | None:
-    """A built variant that holds `content`: a loaded one if there is one, then the smallest."""
-    holding = [name for name in list(snapshot.variants) if set(content) <= set(name.split("+"))]
+def _holding(
+    service: Service, snapshot: Snapshot, content: tuple[str, ...], *, merging: bool
+) -> str | None:
+    """A built variant that holds `content`: a loaded one if there is one, then the smallest.
+
+    For a merge the one of exactly `content` comes first: nothing has to be cut out of it.
+    """
+    exact = rules.variant_name(content)
     return min(
-        holding,
+        holding(list(snapshot.variants), content),
         key=lambda name: (
+            merging and name != exact,
             service.loaded.get(((snapshot.key, name),)) is None,
             snapshot.variants[name]["storage_bytes"],
         ),
@@ -119,38 +132,81 @@ def gathered(
     present = [p for p in parts if p.info["chunks"]]
     if not present:
         return None
-    name: Name = present[0].name
-    if len(parts) > 1:
-        name = tuple((p.snapshot.key, rules.variant_name(content), p.label) for p in present)
-    known = service.loaded.get(name)
+    loaded = service.loaded
+    if len(parts) == 1:
+        [only] = present
+        known = loaded.get(only.name)
+        if known is not None:
+            return known
+        with loaded.exclusively({only.name}):
+            return _load(service, only)
+    name: Name = tuple((p.snapshot.key, rules.variant_name(content), p.label) for p in present)
+    known = loaded.get(name)
     if known is not None:
         return known
-    with service.loaded.loading:
-        if len(parts) == 1:
-            return _load(service, present[0], {name})
-        return service.loaded.get(name) or _merge(service, present, content, name)
+    exact = [p for p in present if is_exact([p], content)]
+    with loaded.exclusively({p.name for p in exact}):
+        return loaded.get(name) or _merge(service, present, content, name)
 
 
-def _load(service: Service, wanted: Part, protect: set[Name]) -> SembleIndex:
+def _directory(service: Service, wanted: Part) -> Path:
+    return service.store.path(wanted.snapshot.key) / "variants" / wanted.variant
+
+
+def _load(service: Service, wanted: Part) -> SembleIndex:
     """Load a built variant, measuring its size as the growth in resident memory."""
     loaded = service.loaded
     known = loaded.get(wanted.name)
     if known is not None:
         return known
-    loaded.reserve(wanted.size, int(wanted.size * LOAD_PEAK), protect)
+    loaded.reserve(wanted.size, int(wanted.size * LOAD_PEAK))
     before = resident_bytes()
-    directory = service.store.path(wanted.snapshot.key) / "variants" / wanted.variant
-    index = engine.load_variant(str(directory))
+    index = engine.load_variant(str(_directory(service, wanted)))
     loaded.trim()  # what loading used beyond the index itself, up to half its size again
-    loaded.put(wanted.name, index, max(resident_bytes() - before, wanted.size), protect)
+    loaded.put(wanted.name, index, max(resident_bytes() - before, wanted.size))
     return index
 
 
-def _admit(service: Service, need: float, protect: set[Name]) -> None:
-    """Refuse a merge that needs more than is free or can be freed."""
-    room = service.room()
-    if room is not None and need > room + service.loaded.unprotected(protect):
-        raise search_too_large()
+@dataclass(frozen=True)
+class _Cut:
+    """What a merge takes of an index that holds more: its share of the size on disk."""
+
+    part: Part
+    size: int
+
+    @property
+    def peak(self) -> int:
+        """What making it allocates, beyond the index it is made from."""
+        return int(self.size * CUT_PEAK + self.part.size * CUT_SCAN)
+
+
+def _cuts(service: Service, parts: Sequence[Part], content: tuple[str, ...]) -> list[_Cut]:
+    """The cuts to make, from the largest index on: the first is made with the least beside it.
+
+    An index with nothing of `content` gives none, and is not loaded.
+    """
+    types = engine.content_types(content)
+    cuts = [
+        _Cut(p, p.size * narrow.counted(_directory(service, p), types) // p.info["chunks"])
+        for p in parts
+    ]
+    return sorted((cut for cut in cuts if cut.size), key=lambda cut: -cut.part.size)
+
+
+def _peak(exact: Sequence[Part], unloaded: int, cuts: Sequence[_Cut]) -> float:
+    """The most a merge has allocated at any time, beyond the parts already loaded.
+
+    An index to cut from counts whether it is loaded or not: a loaded one is not spare meanwhile,
+    though `spare` says so.
+    """
+    held = unloaded * LOADED
+    peaks = [held]
+    for cut in cuts:
+        whole = cut.part.size
+        peaks += [held + whole * LOAD_PEAK, held + whole * LOADED + cut.peak]
+        held += cut.size * LOADED
+    floor = sum(p.size for p in exact) + sum(cut.size for cut in cuts)
+    return max(*peaks, held + floor * MERGE_PEAK)
 
 
 def _merge(
@@ -159,35 +215,30 @@ def _merge(
     """Several indexes merged as semble's MCP server merges repositories.
 
     What an index holds beyond `content` is cut away before the merge, and the index may go.
+    Refused, before anything is loaded, when it needs more than is free or can be freed.
     """
     loaded = service.loaded
     exact = [p for p in present if is_exact([p], content)]
-    protect = {p.name for p in exact}
-    unloaded = sum(p.size for p in exact if loaded.get(p.name) is None)
-    floor = sum(p.size for p in exact)
-    _admit(service, unloaded * LOADED + floor * MERGE_PEAK, protect)
-    pieces = [(p.label, _load(service, p, protect)) for p in exact]
-    for p in present:
-        if p in exact:
-            continue
-        piece, size = _cut(service, p, content, protect)
-        floor += size
-        if piece.chunks:
-            pieces.append((p.label, piece))
-        _admit(service, floor * MERGE_PEAK, protect)
-    if not pieces:
+    cuts = _cuts(service, [p for p in present if not is_exact([p], content)], content)
+    if not exact and not cuts:
         return None
-    loaded.reserve(floor, int(floor * MERGE_PEAK), protect)
+    unloaded = sum(p.size for p in exact if loaded.get(p.name) is None)
+    room = service.room()
+    if room is not None and _peak(exact, unloaded, cuts) > room + loaded.spare():
+        raise search_too_large()
+    pieces = [(p.label, _load(service, p)) for p in exact]
+    pieces += [(cut.part.label, _extract(service, cut, content)) for cut in cuts]
+    floor = sum(p.size for p in exact) + sum(cut.size for cut in cuts)
+    loaded.reserve(floor, int(floor * MERGE_PEAK))
     before = resident_bytes()
     merged = engine.merge(pieces)
-    loaded.put(name, merged, max(resident_bytes() - before, floor), protect)
+    loaded.put(name, merged, max(resident_bytes() - before, floor))
     return merged
 
 
-def _cut(
-    service: Service, wanted: Part, content: tuple[str, ...], protect: set[Name]
-) -> tuple[SembleIndex, int]:
-    """What `wanted` holds of `content`, and its share of the size on disk."""
-    whole = _load(service, wanted, protect | {wanted.name})
-    piece = narrow.extracted(whole, engine.content_types(content))
-    return piece, wanted.size * len(piece.chunks) // len(whole.chunks)
+def _extract(service: Service, cut: _Cut, content: tuple[str, ...]) -> SembleIndex:
+    """Make one cut; the index it is made from may go as soon as it is done."""
+    with service.loaded.also(cut.part.name):
+        whole = _load(service, cut.part)
+        service.loaded.reserve(0, cut.peak)
+        return narrow.extracted(whole, engine.content_types(content))
