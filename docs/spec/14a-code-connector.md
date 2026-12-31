@@ -107,7 +107,8 @@ defaults to ACT-106's list.
 
   A build that needs more memory than the deployment allows fails alone: the sidecar drops its
   loaded indexes before a build starts, the build's process is the one the kernel kills, and the
-  sidecar goes on answering. A search over several repositories whose indexes cannot be merged in
+  sidecar goes on answering. A build encodes the repository a batch at a time, so that its peak
+  stays near the size of what it holds rather than a multiple of it. A search over several repositories whose indexes cannot be merged in
   the memory that is free is refused before the merge starts (ACT-112).
 
 - **ACT-108** Builds happen at three points, never on a timer:
