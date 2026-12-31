@@ -156,8 +156,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             if unread:
-                self.send_header("Connection", "close")
                 self.close_connection = True
+            if self.close_connection:
+                # Said, not only done: a client that is not told keeps the connection for its next
+                # request, and that request fails when the close arrives.
+                self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(data)
             self.wfile.flush()

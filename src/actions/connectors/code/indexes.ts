@@ -91,12 +91,11 @@ function failedBuild(label: string, reason: string): ActionError {
 }
 
 /**
- * ACT-107, ACT-108: the indexes a call's build makes. A build of the
- * configured ref makes the policy's whole `content` beside the call's own
- * selection, as a save does, so the next call without a `content` finds its
- * index built rather than building it on demand; a ref the call named makes
- * the call's selection only, and no index at all for a read. A search of
- * that snapshot later builds the one it needs.
+ * ACT-107, ACT-108: the index a call's build makes. A build of the
+ * configured ref makes the policy's whole `content`, as a save does, and that
+ * one answers every selection of it; a ref the call named makes the call's
+ * selection only, and no index at all for a read. A search of that snapshot
+ * later builds one if none it has holds what is asked.
  */
 function variantsFor(
   request: PrepareRequest,
@@ -105,9 +104,9 @@ function variantsFor(
   if (!isConfigured && !request.requiresIndex) {
     return [];
   }
-  const whole = normaliseContent(documentsOf(request.context).policy.content);
-  const isWhole = whole.join('+') === request.content.join('+');
-  return isConfigured && !isWhole ? [request.content, whole] : [request.content];
+  return [
+    isConfigured ? normaliseContent(documentsOf(request.context).policy.content) : request.content,
+  ];
 }
 
 function buildRequestFor(

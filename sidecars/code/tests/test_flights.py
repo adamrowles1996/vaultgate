@@ -11,7 +11,7 @@ import archives
 import childtargets
 from conftest import ServiceFactory, put
 from test_builder import join_when_waiting
-from vaultgate_code import indexes, query
+from vaultgate_code import engine, indexes, query
 from vaultgate_code.errors import ApiError
 
 SMALL = [
@@ -66,15 +66,81 @@ def test_two_searches_needing_one_variant_build_it_once(make_service: ServiceFac
 
 
 def test_late_joiners_find_the_variant_built_and_loaded(make_service: ServiceFactory) -> None:
-    """ACT-107: a flight that starts after another finished reuses its variant and its load."""
+    """ACT-107: a query that comes after another finished reuses its variant and its load."""
     service = make_service()
     put(service, "acme", SMALL, variants=[["code"]])
     snapshot = service.store.get("acme")
     assert snapshot is not None
     info = snapshot.variants["code"]
     assert indexes.build_on_demand(service, snapshot, ("code",)) is info
-    loaded = indexes.load(service, snapshot, "code", info, set())
-    assert indexes.load(service, snapshot, "code", info, set()) is loaded
+    wanted = indexes.part(service, "acme", snapshot, ("code",), merging=False)
+    loaded = indexes.gathered(service, [wanted], ("code",))
+    assert loaded is not None
+    assert indexes.gathered(service, [wanted], ("code",)) is loaded
+    assert indexes._load(service, wanted) is loaded  # it waited while another loaded it
+
+
+def test_a_search_for_one_content_type_waits_for_no_build(make_service: ServiceFactory) -> None:
+    """ACT-107, ACT-108: the index of every type answers for one, whatever is being built."""
+    service = make_service()
+    put(service, "acme", SMALL, variants=[["code", "docs", "config"]])
+    release = threading.Event()
+    started = threading.Event()
+    real = service.runner.build
+
+    def held(*arguments: Any) -> Any:
+        started.set()
+        assert release.wait(60)
+        return real(*arguments)
+
+    service.runner.build = held  # type: ignore[method-assign,assignment]
+    other = threading.Thread(target=lambda: put(service, "big", SMALL, variants=[["code"]]))
+    other.start()
+    assert started.wait(30)
+    answers: list[dict[str, Any]] = []
+    asked = threading.Thread(
+        target=lambda: answers.append(query.search(service, search("acme", ["docs"]))), daemon=True
+    )
+    asked.start()
+    asked.join(20)
+    waited = asked.is_alive()
+    release.set()
+    other.join()
+    assert not waited
+    assert [r["file_path"] for r in answers[0]["results"]] == ["b.md"]
+    assert answers[0]["variants"][0]["variant"] == "code+docs+config"
+    snapshot = service.store.get("acme")
+    assert snapshot is not None
+    assert set(snapshot.variants) == {"code+docs+config"}
+
+
+def test_no_index_is_loaded_while_the_query_still_waits_for_a_build(
+    make_service: ServiceFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ACT-107: every variant a query needs is built before any is loaded.
+
+    One loaded first would be held for as long as the builds take, beside them.
+    """
+    service = make_service()
+    put(service, "ready", SMALL, variants=[["code"]])
+    put(service, "bare", SMALL, variants=[])
+    events: list[str] = []
+    build, load = service.runner.build, engine.load_variant
+
+    def building(*arguments: Any) -> Any:
+        events.append("build")
+        return build(*arguments)
+
+    def loading(directory: str) -> Any:
+        events.append("load")
+        return load(directory)
+
+    service.runner.build = building  # type: ignore[method-assign,assignment]
+    monkeypatch.setattr(engine, "load_variant", loading)
+    body = search("ready", ["code"])
+    body["indexes"].append({"key": "bare", "label": "bare"})
+    assert query.search(service, body)["results"]
+    assert events == ["build", "load", "load"]
 
 
 def test_deleting_a_snapshot_abandons_its_on_demand_build(make_service: ServiceFactory) -> None:

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from multiprocessing.connection import Connection, wait
 from typing import Any
 
+from vaultgate_code import headroom
 from vaultgate_code.errors import ApiError
 from vaultgate_code.extract import Abandoned
 
@@ -68,6 +69,14 @@ class Flights:
             self._running.pop(key, None)
 
 
+@dataclass(eq=False)
+class _Build:
+    """A build that has its slot: the bytes it is expected to need, None when nobody can tell."""
+
+    expected: int | None
+    pid: int | None = None
+
+
 class Runner:
     """Build variants in child processes, at most `concurrency` at once."""
 
@@ -89,6 +98,7 @@ class Runner:
         self._context = multiprocessing.get_context("spawn")
         self._lock = threading.Lock()
         self._children: set[multiprocessing.process.BaseProcess] = set()
+        self._builds: set[_Build] = set()
 
     @property
     def running(self) -> int:
@@ -96,39 +106,75 @@ class Runner:
         with self._lock:
             return len(self._children)
 
+    def growth(self) -> int | None:
+        """The bytes the builds that have a slot are still expected to take, None if unknown."""
+        with self._lock:
+            builds = [(build.expected, build.pid) for build in self._builds]
+        total = 0
+        for expected, pid in builds:
+            if expected is None:
+                return None
+            total += max(0, expected - (0 if pid is None else headroom.anonymous_bytes(pid)))
+        return total
+
     def build(
-        self, tree: str, out: str, content: Sequence[str], timeout_s: float, cancel: threading.Event
+        self,
+        tree: str,
+        out: str,
+        content: Sequence[str],
+        timeout_s: float,
+        cancel: threading.Event,
+        expected: int | None = None,
     ) -> tuple[int, int, int]:
         """Build one variant; return (files, chunks, duration in ms).
 
+        `expected` is the memory the child should need, which queries leave to it.
         Raises 422 `build_timeout` when the child outlives `timeout_s`, 422 `build_failed`
         when it fails, and Abandoned when `cancel` is set meanwhile; the child is killed.
         """
         with self._slots:
             if cancel.is_set():
                 raise Abandoned
-            self._make_room()
-            receiver, sender = self._context.Pipe(duplex=False)
-            child = self._context.Process(
-                target=self._target,
-                args=(tree, out, list(content), self._model_dir, sender),
-                daemon=True,
-            )
-            started = time.monotonic()
-            child.start()
-            sender.close()
+            build = _Build(expected)
             with self._lock:
-                self._children.add(child)
+                self._builds.add(build)
             try:
-                message = self._await(receiver, started + timeout_s, cancel)
-                child.join(EXIT_GRACE_S)  # it has answered: let it exit on its own
+                self._make_room()
+                started = time.monotonic()
+                message = self._run((tree, out, list(content)), timeout_s, cancel, build)
             finally:
-                receiver.close()
-                self._reap(child)
+                with self._lock:
+                    self._builds.discard(build)
         duration_ms = round((time.monotonic() - started) * 1000)
         if "error" in message:
             raise ApiError(422, "build_failed", str(message["error"]))
         return int(message["files"]), int(message["chunks"]), duration_ms
+
+    def _run(
+        self,
+        work: tuple[str, str, list[str]],
+        timeout_s: float,
+        cancel: threading.Event,
+        build: _Build,
+    ) -> dict[str, Any]:
+        """One child, from its start to its end; what it answered."""
+        receiver, sender = self._context.Pipe(duplex=False)
+        child = self._context.Process(
+            target=self._target, args=(*work, self._model_dir, sender), daemon=True
+        )
+        deadline = time.monotonic() + timeout_s
+        child.start()
+        sender.close()
+        with self._lock:
+            self._children.add(child)
+            build.pid = child.pid
+        try:
+            message = self._await(receiver, deadline, cancel)
+            child.join(EXIT_GRACE_S)  # it has answered: let it exit on its own
+        finally:
+            receiver.close()
+            self._reap(child)
+        return message
 
     @staticmethod
     def _await(receiver: Connection, deadline: float, cancel: threading.Event) -> dict[str, Any]:

@@ -121,13 +121,14 @@ def test_the_memory_budget_drops_the_least_recently_used(
     search(service, "a")
     search(service, "b")
     loaded, used = service.loaded.usage()
-    assert (loaded, trims) == (2, [])
+    assert (loaded, trims) == (2, [1, 1])  # each load trims what it used beyond the index
+    trims.clear()
     service.loaded.budget = used + 1000  # room for two, not three
     search(service, "a")  # a is now the most recent
     search(service, "c")
     assert service.loaded.get((("a", "code"),)) is not None
     assert service.loaded.get((("b", "code"),)) is None
-    assert trims == [1]
+    assert trims == [1, 1]  # b's room, then c's load
 
 
 def test_a_variant_larger_than_the_budget_is_served_alone(make_service: ServiceFactory) -> None:
@@ -221,6 +222,7 @@ def test_deleting_a_snapshot_drops_its_loaded_variants(make_service: ServiceFact
     put(service, "a", SMALL, variants=[["code"]])
     put(service, "b", SMALL, variants=[["code"]])
     search(service, "a", "b")
+    trims.clear()
     service.delete("a")
     assert service.loaded.usage()[0] == 1
     assert trims == [1]
@@ -240,7 +242,7 @@ def test_a_build_gets_the_memory_of_the_loaded_indexes(make_service: ServiceFact
 
 
 def test_a_merge_that_would_pass_the_memory_limit_is_refused(make_service: ServiceFactory) -> None:
-    """ACT-107: it is refused before it starts; each index alone, and a smaller merge, answer."""
+    """ACT-107: refused before anything is loaded; one index, or a merge that fits, answers."""
     free = [0]
     service = make_service(free_bytes=lambda: free[0])
     for key in ("a", "b"):
@@ -248,7 +250,7 @@ def test_a_merge_that_would_pass_the_memory_limit_is_refused(make_service: Servi
     with pytest.raises(ApiError) as caught:
         search(service, "a", "b")
     assert (caught.value.status, caught.value.code) == (422, "search_too_large")
-    assert service.loaded.usage()[0] == 2  # the parts stay
+    assert service.loaded.usage()[0] == 0
     assert search(service, "a")["results"]
     assert search(service, "b")["results"]
     free[0] = 1 << 30

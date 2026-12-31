@@ -8,11 +8,10 @@ from typing import Any
 
 from semble.utils import resolve_chunk
 
-from vaultgate_code import engine, indexes, validate
+from vaultgate_code import engine, indexes, narrow, validate
 from vaultgate_code.errors import ApiError
 from vaultgate_code.indexes import Part
-from vaultgate_code.memory import Name
-from vaultgate_code.rules import path_not_found, variant_name
+from vaultgate_code.rules import path_not_found
 from vaultgate_code.service import Service
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -21,12 +20,17 @@ TEXT_PROBE_BYTES = 8192
 
 
 def _parts(service: Service, request: validate.Query, snapshots: list[Any]) -> list[Part]:
-    protect: set[Name] = {((key, variant_name(request.content)),) for key, _ in request.indexes}
+    """Every index the query reads, built as needed. None is loaded yet: a build takes minutes."""
     labels = [label for _, label in request.indexes]
     return [
-        indexes.part(service, label, snapshot, request.content, protect)
+        indexes.part(service, label, snapshot, request.content, merging=len(labels) > 1)
         for label, snapshot in zip(labels, snapshots, strict=True)
     ]
+
+
+def _is_whole(parts: list[Part], content: tuple[str, ...]) -> bool:
+    """True when the index `gathered` gives holds `content` and nothing else, as a merge does."""
+    return len(parts) > 1 or indexes.is_exact(parts, content)
 
 
 def _answer(parts: list[Part], rendered: list[dict[str, Any]]) -> dict[str, Any]:
@@ -66,16 +70,17 @@ def _search(service: Service, body: object) -> dict[str, Any]:
     request = validate.search(body)
     with service.store.using(key for key, _ in request.indexes) as snapshots:
         parts = _parts(service, request, snapshots)
-        index = indexes.combined(service, parts)
-        results = []
-        if index is not None:
+        index = indexes.gathered(service, parts, request.content)
+        paths, languages = request.paths or None, request.languages or None
+        if index is None:
+            results = []
+        elif _is_whole(parts, request.content):
             results = index.search(
-                request.query,
-                top_k=request.top_k,
-                filter_paths=request.paths or None,
-                filter_languages=request.languages or None,
-                max_snippet_lines=request.max_snippet_lines,
+                request.query, request.top_k, filter_paths=paths, filter_languages=languages
             )
+        else:
+            types = engine.content_types(request.content)
+            results = narrow.ranked(index, types, request.query, request.top_k, paths, languages)
         service.store.touch(snapshots)
     return _answer(parts, engine.render(results, request.max_snippet_lines))
 
@@ -85,15 +90,17 @@ def _related(service: Service, body: object) -> dict[str, Any]:
     request = validate.related(body)
     with service.store.using(key for key, _ in request.indexes) as snapshots:
         parts = _parts(service, request, snapshots)
-        index = indexes.combined(service, parts)
+        index = indexes.gathered(service, parts, request.content)
+        types = engine.content_types(request.content)
         chunk = (
             None if index is None else resolve_chunk(index.chunks, request.file_path, request.line)
         )
-        if index is None or chunk is None:
+        if index is None or chunk is None or not narrow.holds(chunk.file_path, types):
             raise ApiError(404, "chunk_not_found", "no indexed chunk holds that line")
-        results = index.find_related(
-            chunk, top_k=request.top_k, max_snippet_lines=request.max_snippet_lines
-        )
+        if _is_whole(parts, request.content):
+            results = index.find_related(chunk, top_k=request.top_k)
+        else:
+            results = narrow.related(index, types, chunk, request.top_k)
         service.store.touch(snapshots)
     return _answer(parts, engine.render(results, request.max_snippet_lines))
 

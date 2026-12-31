@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import os
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 SKIPPED = ("links", "special", "excluded", "large")
 VARIANT_PUBLIC = ("files", "chunks", "built_at", "duration_ms", "storage_bytes")
+# What a build child holds at its peak: a fixed part, and a multiple of its index's size on disk.
+# Measured with semble 0.9.2 on sixteen builds of up to 717 MB: at most 3.3 times and 300 MB.
+BUILD_BASE = 320 << 20
+BUILD_PEAK = 3.4
 
 
 def _int(data: dict[str, Any], name: str) -> int:
@@ -119,3 +124,23 @@ def disk_usage(path: Path) -> int:
             status = os.lstat(os.path.join(directory, name))
             total += status.st_size
     return total
+
+
+def holding(variants: Iterable[str], content: Iterable[str]) -> list[str]:
+    """The variants, by name, that hold every type of `content`."""
+    wanted = set(content)
+    return [name for name in variants if wanted <= set(name.split("+"))]
+
+
+def expected_bytes(snapshots: Iterable[Snapshot], owner: str, content: Iterable[str]) -> int | None:
+    """What a build of `content` should need, from the owner's variants that hold it.
+
+    The smallest of a snapshot's, for the snapshot where that is largest; None when there is none.
+    """
+    wanted = tuple(content)
+    sizes = [
+        min(snapshot.variants[name]["storage_bytes"] for name in names)
+        for snapshot in snapshots
+        if snapshot.owner == owner and (names := holding(list(snapshot.variants), wanted))
+    ]
+    return BUILD_BASE + int(BUILD_PEAK * max(sizes)) if sizes else None

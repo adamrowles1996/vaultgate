@@ -15,6 +15,20 @@ All notable changes to this project are documented here. The format follows
   random-looking path segment after one that names it, such as `/reset/<secret>`; a secret written
   with percent codes; and a login after two slashes that follow other text.
 
+### Fixed
+
+- A code search limited to `code`, `docs` or `config` no longer waits for an index of its own to be
+  built: the repository's index of every type answers it, with the same results. A build for a
+  call makes one index instead of two (ACT-107, ACT-108).
+- A code index build no longer runs out of memory because of the searches beside it. A search never
+  holds loaded indexes while it waits for a build, a dropped index has left memory before its room
+  is used again, and searches leave a running build the memory it still needs. A search over
+  several large repositories may therefore be refused while a large build runs (ACT-107).
+- A search over several repositories merges only the content it was asked for, so a search of the
+  documents of large repositories fits where it was refused (ACT-107).
+- Calls to the code sidecar no longer fail now and then with `index_unavailable` while it is
+  running: each uses a connection of its own, and the sidecar says when it closes one (ACT-113).
+
 ## [0.1.0-rc.47] - 2026-12-30
 
 ### Fixed

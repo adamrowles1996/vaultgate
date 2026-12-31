@@ -96,7 +96,9 @@ defaults to ACT-106's list.
   **index** is a snapshot searched for one content selection, built with `semble`'s
   `SembleIndex.from_path` over the snapshot in a child process of the sidecar and saved beside
   it, exactly as `semble`'s MCP server keeps one index per repository and content selection.
-  An index is built the first time a call or build asks for its selection and is kept after.
+  An index is built the first time a call or build asks for a selection that no index of the
+  snapshot holds, and is kept after. One that holds more answers for the selection alone, with the
+  results an index of just that selection gives.
   A build that fails or exceeds `build_timeout_s` changes nothing already built, and its reason
   is shown to the operator. The sidecar keeps at most `max_snapshots` snapshots and
   `max_storage_bytes` bytes on disk and drops the least recently used first; it keeps loaded
@@ -107,7 +109,9 @@ defaults to ACT-106's list.
 
   A build that needs more memory than the deployment allows fails alone: the sidecar drops its
   loaded indexes before a build starts, the build's process is the one the kernel kills, and the
-  sidecar goes on answering. A build encodes the repository a batch at a time, so that its peak
+  sidecar goes on answering. A search never holds a loaded index while it waits for a build, and
+  while a build runs searches leave it the memory it is still expected to need. Only a search that
+  no built index can answer waits for a build. A build encodes the repository a batch at a time, so that its peak
   stays near the size of what it holds rather than a multiple of it. A search over several repositories whose indexes cannot be merged in
   the memory that is free is refused before the merge starts (ACT-112).
 
@@ -126,8 +130,8 @@ defaults to ACT-106's list.
     for it (ACT-112). The snapshot calls without a `ref` answer from is kept in the database
     (13.13), so after a restart too a moved ref is answered from it with `stale: true`, and the
     start-up reconciliation of ACT-109 keeps it. A call's build of the configured ref, moved or not,
-    makes the index of the policy's whole `content` beside the call's own selection, as a save does,
-    so the next call without a `content` finds it built; a build of a ref the call names makes the
+    makes the index of the policy's whole `content`, as a save does, and that one index answers
+    every selection of it; a build of a ref the call names makes the
     call's selection only, or no index when the call is a `code_read`, which needs the snapshot's
     files alone. The configured ref is resolved again when its last resolution is older
     than `refresh_interval_s`. If it moved and the previous commit's snapshot exists, the call is
@@ -234,7 +238,8 @@ text, truncated }`, at most `max_read_lines` lines. Every result passes the engi
   - It never receives a credential. It holds no state beyond its snapshots and indexes, and loses
     none it cannot rebuild.
 
-  vaultgate reaches it at `VAULTGATE_ACTIONS_CODE_URL`, an `http://` URL on a private address
+  Each request has a connection of its own, never one kept from an earlier request.
+  vaultgate reaches the sidecar at `VAULTGATE_ACTIONS_CODE_URL`, an `http://` URL on a private address
   or a host name, or `unix:` followed by the absolute path of the socket, validates every response
   against a schema, and treats an unreachable sidecar as `index_unavailable`. An `http://` URL on
   a loopback, link-local or other forbidden address (ACT-56), or on `localhost` or a name under

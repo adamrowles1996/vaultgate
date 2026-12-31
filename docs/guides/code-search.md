@@ -125,6 +125,8 @@ the same way. The differences:
   agent never chooses what the server reads or fetches (ADR 0004).
 - **Merged results carry the connection name**, not the repository directory's name.
 - **`content` defaults to what the connection allows**, not to the server's configuration.
+- **One index answers every `content`.** A search of `docs` reads the index of every type and ranks
+  only documents, with the results an index of documents alone gives.
 
 vaultgate adds `ref`, `code_read`, the `paths` and `languages` filters, and each repository's
 `commit` and `stale`.

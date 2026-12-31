@@ -20,7 +20,7 @@ from vaultgate_code.extract import Abandoned, Counts, Extractor, Readable
 from vaultgate_code.fetch_model import Manifest
 from vaultgate_code.grammars import Bundle
 from vaultgate_code.memory import Loaded, load_trim
-from vaultgate_code.snapshot import Snapshot, disk_usage
+from vaultgate_code.snapshot import Snapshot, disk_usage, expected_bytes
 from vaultgate_code.store import Store
 
 
@@ -70,7 +70,7 @@ class Service:
             "model": manifest.model,
             "model_revision": manifest.revision,
         }
-        self.loaded = Loaded(config.max_memory_bytes, trim or load_trim())
+        self.loaded = Loaded(config.max_memory_bytes, trim or load_trim(), self.room)
         self.store = Store(
             config.state,
             config.max_snapshots,
@@ -80,12 +80,30 @@ class Service:
             clock,
         )
         self.runner = Runner(
-            str(config.model), config.build_concurrency, child.main, self.loaded.release
+            str(config.model), config.build_concurrency, child.main, self._make_room
         )
         self.flights = Flights()
         self._lock = threading.Lock()
         self._building: dict[str, _Building] = {}
         self._active = 0
+
+    # memory ---------------------------------------------------------------------------------
+
+    def room(self) -> int | None:
+        """The bytes a query may allocate: what is free, less what a running build still needs.
+
+        None without a limit; 0 beside a build whose size nobody knows, a repository's first.
+        """
+        free = self.free_bytes()
+        if free is None:
+            return None
+        growth = self.runner.growth()
+        return 0 if growth is None else max(0, free - growth)
+
+    def _make_room(self) -> None:
+        """Before a build child starts: let the query that is loading finish, then drop it all."""
+        with self.loaded.exclusively(set()):
+            self.loaded.release()
 
     # health, list, status -------------------------------------------------------------------
 
@@ -236,7 +254,7 @@ class Service:
         for content in spec.variants:
             name = rules.variant_name(content)
             snapshot.variants[name] = self.build_variant(
-                tree, variants / name, content, spec.build_timeout_s, cancel, counts
+                snapshot, tree, variants / name, content, counts
             )
         snapshot.storage_bytes = disk_usage(tree) + disk_usage(variants)
         snapshot.created_at = snapshot.last_used_at = self.clock()
@@ -245,23 +263,28 @@ class Service:
 
     def build_variant(
         self,
+        snapshot: Snapshot,
         tree: Path,
         out: Path,
         content: tuple[str, ...],
-        timeout_s: int,
-        cancel: threading.Event,
         counts: Counts | None,
     ) -> dict[str, Any]:
         """Build one variant into `out` in the build child; its metadata, versions included.
 
         A build error gains the variant's name, and the extraction's counts when there are any.
         """
+        name = rules.variant_name(content)
         try:
             files, chunks, duration_ms = self.runner.build(
-                str(tree), str(out), content, timeout_s, cancel
+                str(tree),
+                str(out),
+                content,
+                snapshot.build_timeout_s,
+                snapshot.cancelled,
+                expected_bytes(self.store.all(), snapshot.owner, content),
             )
         except ApiError as error:
-            detail = {**(counts.detail() if counts else {}), "variant": rules.variant_name(content)}
+            detail = {**(counts.detail() if counts else {}), "variant": name}
             raise ApiError(error.status, error.code, error.message, detail) from None
         return {
             "files": files,
