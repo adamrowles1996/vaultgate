@@ -147,8 +147,9 @@ class Loaded:
         """
         with self._lock:
             dropped = self._shed(self.budget - size)
-        if dropped or self._held():
+        if dropped:
             self._vacate()
+        self.await_leaving()
         while (room := self._room()) is not None and room < peak:
             with self._lock:
                 dropped = self._shed(self._total() - 1)
@@ -168,7 +169,13 @@ class Loaded:
             had_entries = bool(self._entries)
             for name in list(self._entries):
                 self._forget(name)
-        if had_entries or self._held():
+        if had_entries:
+            self._vacate()
+        self.await_leaving()
+
+    def await_leaving(self) -> None:
+        """Wait for indexes dropped earlier that a query still reads: their memory is not free."""
+        if self._held():
             self._vacate()
 
     def _vacate(self) -> None:

@@ -133,3 +133,20 @@ def test_the_peak_of_a_merge_counts_every_step() -> None:
     assert peak([], 0, two) == max(
         held + 1000 * indexes.LOAD_PEAK, held + indexes.LOADED + 601 * indexes.MERGE_PEAK
     )
+
+
+def test_a_merge_waits_for_a_dropped_index_before_it_is_refused(
+    make_service: ServiceFactory,
+) -> None:
+    """ACT-107: what another query is about to give back counts as free."""
+    service = make_service()
+    for key in ("a", "b", "c"):
+        put(service, key, SMALL, variants=[["code"]])
+    search(service, "c")
+    reading = [service.loaded.get((("c", "code"),))]
+    service.free_bytes = lambda: 0 if reading else 1 << 30
+    service.loaded.drop_key("c")
+    answering = threading.Timer(0.3, reading.clear)
+    answering.start()
+    assert search(service, "a", "b")["results"]
+    answering.join()

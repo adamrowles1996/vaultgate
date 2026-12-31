@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 from typing import Any
 
+import numpy as np
 import pytest
 from semble import ContentType, SembleIndex
 
@@ -263,3 +264,16 @@ def test_related_chunks_are_those_of_the_index_alone(make_service: ServiceFactor
             assert [entry["score"] for entry in found] == pytest.approx(
                 [entry["score"] for entry in expected], abs=1e-5
             )
+
+
+def test_a_cut_is_the_same_however_many_blocks_it_takes(
+    acme: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ACT-107: the postings are looked through a block at a time, and a token may span two."""
+    whole = variant(acme, WHOLE_LIST)
+    at_once = narrow.extracted(whole, [ContentType.DOCS])._sparse_index
+    for block in (1, 7, 64):
+        monkeypatch.setattr(narrow, "BLOCK", block)
+        cut = narrow.extracted(whole, [ContentType.DOCS])._sparse_index
+        for name in ("_offsets", "_posting_docs", "_posting_weights"):
+            assert np.array_equal(getattr(cut, name), getattr(at_once, name)), (block, name)

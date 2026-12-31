@@ -223,6 +223,7 @@ def _merge(
     if not exact and not cuts:
         return None
     unloaded = sum(p.size for p in exact if loaded.get(p.name) is None)
+    loaded.await_leaving()
     room = service.room()
     if room is not None and _peak(exact, unloaded, cuts) > room + loaded.spare():
         raise search_too_large()
