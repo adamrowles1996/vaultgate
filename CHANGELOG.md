@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.48] - 2026-12-31
+
 ### Security
 
 - The relay's `/metadata` routes withhold a text field that looks secret, and the login or the
@@ -873,7 +875,8 @@ its read-only ceiling.
   level as what it is. A vault that is reachable and refuses to lock is still a warning, because
   then something really did stay unlocked.
 
-[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.47...HEAD
+[Unreleased]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.48...HEAD
+[0.1.0-rc.48]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.47...v0.1.0-rc.48
 [0.1.0-rc.47]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.46...v0.1.0-rc.47
 [0.1.0-rc.46]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.45...v0.1.0-rc.46
 [0.1.0-rc.45]: https://github.com/adamrowles1996/vaultgate/compare/v0.1.0-rc.44...v0.1.0-rc.45
