@@ -197,11 +197,15 @@ def test_an_index_dropped_earlier_is_waited_for_too() -> None:
 
 def test_a_query_that_never_ends_holds_nobody_up_for_long() -> None:
     """ACT-107: the wait for a dropped index has an end."""
-    loaded = Loaded(budget=30, trim=lambda: None, leave_wait_s=0.05)
-    loaded.put(A, index("a"), 10)
-    reading = loaded.get(A)
-    loaded.release()
-    assert label(reading) == "a"
+    loaded = Loaded(budget=5, trim=lambda: None, leave_wait_s=0.5)
+    for wants_room in (Loaded.release, lambda loaded: loaded.reserve(5, 5)):
+        loaded.put(A, index("a"), 10)
+        reading = loaded.get(A)
+        started = time.monotonic()
+        wants_room(loaded)
+        assert 0.5 <= time.monotonic() - started < 0.9  # once, not once for each reason to wait
+        assert label(reading) == "a"
+        del reading
 
 
 def test_a_loading_query_never_waits_for_itself() -> None:
